@@ -1,0 +1,6 @@
+# 本地镜像兼容层：bitnami minio 镜像默认以非 root 运行，导致 /minio_data 卷权限被拒。
+# 若能拉取官方 minio/minio 镜像，删除本文件并用 `docker compose -f docker-compose.yml up -d` 即可。
+# 使用方式：docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+services:
+  minio:
+    user: "0:0"

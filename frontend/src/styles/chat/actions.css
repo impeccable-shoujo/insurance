@@ -1,0 +1,177 @@
+.plan-interrupt {
+  background: #fff;
+  border: 1px solid #cfe4e0;
+  border-radius: 7px;
+  box-shadow: 0 12px 30px rgba(20, 63, 59, 0.1);
+  margin: 18px 0;
+  max-width: min(820px, 94%);
+  overflow: hidden;
+}
+
+.plan-interrupt__header {
+  align-items: center;
+  background: #edf7f5;
+  border-bottom: 1px solid #d7e8e5;
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 18px;
+}
+
+.plan-interrupt__header span {
+  color: #087f73;
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.plan-interrupt__header h3 {
+  color: #16393a;
+  font-size: 18px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.plan-interrupt__header > .anticon {
+  color: #087f73;
+  font-size: 30px;
+}
+
+.plan-summary {
+  align-items: flex-start;
+  background: #fff;
+  border-bottom: 1px solid #edf1f1;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 14px 18px;
+}
+
+.plan-summary strong {
+  color: #1d3134;
+  display: block;
+  font-size: 16px;
+  margin-bottom: 5px;
+}
+
+.plan-summary p {
+  color: #52676a;
+  line-height: 1.65;
+  margin: 0;
+}
+
+.plan-summary dl {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+
+.plan-summary dl > div {
+  background: #f5f8f8;
+  border: 1px solid #e1eaea;
+  border-radius: 6px;
+  min-width: 86px;
+  padding: 8px 10px;
+}
+
+.plan-summary dt {
+  color: #7b898c;
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+
+.plan-summary dd {
+  color: #087f73;
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.plan-items {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: 14px 18px 4px;
+}
+
+.plan-item {
+  background: #fbfdfd;
+  border: 1px solid #e0e9e8;
+  border-radius: 6px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.plan-item__top {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.plan-item strong {
+  color: #1d3134;
+  font-size: 14px;
+  line-height: 1.45;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plan-item__top span {
+  background: #e8f5f3;
+  border-radius: 4px;
+  color: #087f73;
+  flex: 0 0 auto;
+  font-size: 12px;
+  padding: 2px 7px;
+}
+
+.plan-item p {
+  color: #59696c;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.plan-item small {
+  color: #e8563f;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.plan-item .product-status-row {
+  margin-top: auto;
+}
+
+.plan-interrupt pre {
+  background: #f5f8f8;
+  border-radius: 6px;
+  color: #344548;
+  max-height: 280px;
+  overflow: auto;
+  padding: 10px;
+}
+
+.plan-actions {
+  background: #fff;
+  border-top: 1px solid #edf1f1;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding: 14px 18px 16px;
+}
+
+.chat-composer {
+  align-items: flex-end;
+  border-top: 1px solid #e3e8e8;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 14px;
+}
+

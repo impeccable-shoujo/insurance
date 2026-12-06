@@ -1,0 +1,272 @@
+.source-list {
+  border-top: 1px solid #d7e3e2;
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 9px;
+}
+
+.source-list strong {
+  color: #243538;
+  font-size: 13px;
+}
+
+.source-list button {
+  align-items: flex-start;
+  background: transparent;
+  border: 0;
+  color: #087f73;
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 5px;
+  line-height: 1.5;
+  padding: 0;
+  text-align: left;
+}
+
+.source-list button > span:last-child {
+  color: #435356;
+  overflow-wrap: anywhere;
+}
+
+.source-list .anticon {
+  color: #c7362f;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.additional-products {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.additional-products h4 {
+  color: #1c3434;
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+
+.additional-product-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr;
+}
+
+.additional-product-card {
+  background: #fff;
+  border: 1px solid #d7e3e2;
+  border-radius: 7px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 132px minmax(0, 1fr);
+  padding: 12px;
+}
+
+.additional-product-card__image {
+  align-items: center;
+  align-self: stretch;
+  background: #edf6f5;
+  border-radius: 6px;
+  color: #087f73;
+  display: flex;
+  font-size: 14px;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 118px;
+  overflow: hidden;
+}
+
+.additional-product-card__image img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.additional-product-card__body {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.additional-product-card__title {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.additional-product-card strong {
+  color: #1d3134;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.additional-product-card__title span {
+  background: #e8f5f3;
+  border-radius: 4px;
+  color: #087f73;
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.additional-product-card p,
+.additional-product-card li {
+  color: #59696c;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.additional-product-card ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.additional-product-card small {
+  color: #e8563f;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.product-status-row {
+  align-items: center;
+  border-top: 1px solid #edf1f1;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 2px;
+  padding-top: 8px;
+}
+
+.product-status {
+  border-radius: 4px;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 7px;
+}
+
+.product-status--uninsured {
+  background: #fff3df;
+  color: #b55b08;
+}
+
+.product-status--applying {
+  background: #e8f5f3;
+  color: #087f73;
+}
+
+.product-status--insured {
+  background: #eef1f1;
+  color: #617073;
+}
+
+.product-status-note {
+  color: #7b898c;
+  font-size: 12px;
+}
+
+.additional-policies {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.additional-policies h4 {
+  color: #1c3434;
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+
+.policy-card-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.policy-card {
+  background: #fff;
+  border: 1px solid #d7e3e2;
+  border-radius: 7px;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.policy-card__top {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.policy-card__top > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.policy-card strong {
+  color: #1d3134;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.policy-card__top span {
+  color: #7b898c;
+  font-size: 12px;
+}
+
+.policy-status {
+  border-radius: 4px;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  padding: 2px 7px;
+}
+
+.policy-status--active {
+  background: #e8f5f3;
+  color: #087f73;
+}
+
+.policy-status--pending {
+  background: #fff3df;
+  color: #b55b08;
+}
+
+.policy-status--expired,
+.policy-status--terminated {
+  background: #eef1f1;
+  color: #617073;
+}
+
+.policy-card dl {
+  display: grid;
+  gap: 7px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.policy-card dl > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.policy-card dt {
+  color: #7b898c;
+  font-size: 11px;
+}
+
+.policy-card dd {
+  color: #344548;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+

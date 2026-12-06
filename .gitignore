@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# 环境变量（含密钥）
+.env
+.env.*
+!**/.env.example
+
+# 前端构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 日志与临时文件
+*.log
+*.tmp
+.DS_Store
+
+# 含密钥的生成文件与证书（模板除外）
+deploy/milvus/user.yaml
+deploy/certs/
+2026-12-05/开发残留备份/

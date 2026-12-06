@@ -1,0 +1,179 @@
+from uuid import uuid4
+
+import pytest
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.types import Command
+
+from modules.chat.schemas import ChatRequest
+from modules.chat.service import ChatService
+from modules.chat_thread.exceptions import ChatThreadNotFoundError
+
+
+class FakeRepository:
+    def __init__(self, owned: bool = True) -> None:
+        self.owned = owned
+        self.checked: list[tuple] = []
+
+    async def find_owned(self, thread_id, user_id):
+        self.checked.append((thread_id, user_id))
+        return object() if self.owned else None
+
+
+class FakeStream:
+    def __init__(self, events: list[dict], interrupts: list | None = None) -> None:
+        self.events = events
+        self._interrupts = interrupts or []
+
+    def __aiter__(self):
+        async def generator():
+            for event in self.events:
+                yield event
+
+        return generator()
+
+    async def interrupts(self):
+        return self._interrupts
+
+
+class FakeAgent:
+    def __init__(self, events: list[dict], interrupts: list | None = None) -> None:
+        self.stream = FakeStream(events, interrupts)
+        self.inputs = []
+        self.updated_states = []
+
+    async def astream_events(self, agent_input, config, version, context, transformers):
+        self.inputs.append((agent_input, config, context))
+        return self.stream
+
+    async def aupdate_state(self, config, values):
+        self.updated_states.append((config, values))
+
+
+def make_service(agent: FakeAgent, owned: bool = True) -> tuple[ChatService, FakeRepository]:
+    repository = FakeRepository(owned)
+    service = ChatService.__new__(ChatService)
+    service.repository = repository
+    service.agent = agent
+    return service, repository
+
+
+def ai_event(message: AIMessage, namespace: str = "agent") -> dict:
+    return {"method": "messages", "params": {"namespace": namespace, "data": [message]}}
+
+
+def custom_event(data: dict) -> dict:
+    return {"method": "custom", "params": {"data": data}}
+
+
+@pytest.mark.asyncio
+async def test_non_owned_thread_rejected() -> None:
+    agent = FakeAgent([])
+    service, repository = make_service(agent, owned=False)
+    request = ChatRequest(thread_id=uuid4(), message="你好")
+
+    with pytest.raises(ChatThreadNotFoundError):
+        await anext(service.stream_chat(7, request))
+
+    assert repository.checked == [(request.thread_id, 7)]
+    assert agent.inputs == []
+
+
+@pytest.mark.asyncio
+async def test_new_message_uses_human_message_input() -> None:
+    thread_id = uuid4()
+    agent = FakeAgent([])
+    service, _ = make_service(agent)
+
+    events = [event async for event in service.stream_chat(7, ChatRequest(thread_id=thread_id, message="你好"))]
+
+    agent_input, config, context = agent.inputs[0]
+    assert isinstance(agent_input["messages"][0], HumanMessage)
+    assert agent_input["messages"][0].content == "你好"
+    assert config["configurable"]["thread_id"] == str(thread_id)
+    assert context.user_id == 7
+    assert [(e.event, e.data) for e in events] == [("done", "[DONE]")]
+
+
+@pytest.mark.asyncio
+async def test_decision_resumes_interrupt() -> None:
+    agent = FakeAgent([])
+    service, _ = make_service(agent)
+    request = ChatRequest(thread_id=uuid4(), decision={"action": "approve"})
+
+    await anext(service.stream_chat(7, request))
+
+    agent_input = agent.inputs[0][0]
+    assert isinstance(agent_input, Command)
+    assert agent_input.resume == {"action": "approve"}
+
+
+@pytest.mark.asyncio
+async def test_ai_message_and_additional_info_are_streamed() -> None:
+    references = {"ref-001": {"clause_name": "test.pdf"}}
+    agent = FakeAgent(
+        [
+            ai_event({"event": "message-start", "id": "msg-1"}),
+            ai_event(AIMessage(content="等待期 180 天", id="msg-1")),
+            custom_event({"type": "additional_info", "data": references}),
+        ]
+    )
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(
+            7, ChatRequest(thread_id=uuid4(), message="等待期")
+        )
+    ]
+
+    assert [(e.event, e.data) for e in events] == [
+        ("message", "等待期 180 天"),
+        ("additional_info", references),
+        ("done", "[DONE]"),
+    ]
+    assert agent.updated_states[0][1] == {"additional_info": {"msg-1": references}}
+
+
+@pytest.mark.asyncio
+async def test_dict_delta_with_namespace_is_streamed() -> None:
+    agent = FakeAgent(
+        [
+            ai_event({"delta": {"text": "片段"}}, namespace="chain"),
+            ai_event({"event": "message-start", "id": "msg-9"}),
+        ]
+    )
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(
+            7, ChatRequest(thread_id=uuid4(), message="继续")
+        )
+    ]
+
+    assert [(e.event, e.data) for e in events] == [("message", "片段"), ("done", "[DONE]")]
+    assert agent.updated_states == []
+
+
+@pytest.mark.asyncio
+async def test_interrupt_prevents_state_update() -> None:
+    pending = {"plan": {"items": []}, "confirm_info": "是否保存？"}
+    agent = FakeAgent(
+        [
+            ai_event(AIMessage(content="方案如下", id="msg-2")),
+            custom_event({"type": "additional_info", "data": {"ref-001": {}}}),
+        ],
+        interrupts=[type("Interrupt", (), {"value": pending})()],
+    )
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(
+            7, ChatRequest(thread_id=uuid4(), message="推荐方案")
+        )
+    ]
+
+    assert ("interrupt", pending) in [(e.event, e.data) for e in events]
+    assert events[-1].event == "done"
+    assert agent.updated_states == []

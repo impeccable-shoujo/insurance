@@ -1,0 +1,137 @@
+.claim-page {
+  background: #f5f8f8;
+  min-height: 100vh;
+}
+
+.claim-shell {
+  margin: 0 auto;
+  max-width: 1060px;
+  padding: 24px 20px 48px;
+}
+
+.claim-header {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dfe6e5;
+  border-radius: 7px;
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding: 22px;
+}
+
+.claim-header > div > span {
+  color: #087f73;
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.claim-header h1 {
+  color: #172f32;
+  font-size: 24px;
+  line-height: 1.35;
+  margin: 0 0 8px;
+}
+
+.claim-header p {
+  color: #617073;
+  line-height: 1.7;
+  margin: 0;
+}
+
+.claim-alert {
+  margin-bottom: 16px;
+}
+
+.claim-content,
+.claim-skeleton {
+  background: #fff;
+  border: 1px solid #dfe6e5;
+  border-radius: 7px;
+  padding: 22px 24px 26px;
+}
+
+.claim-card-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 20px;
+}
+
+.claim-card {
+  background: #fff;
+  border: 1px solid #e1eaea;
+  border-radius: 7px;
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+.claim-card__top {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.claim-card__top > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.claim-card__top strong {
+  color: #172f32;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.claim-card__top span {
+  color: #6b7d80;
+  font-size: 12px;
+}
+
+.claim-card__meta {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.claim-card__meta > div {
+  min-width: 0;
+}
+
+.claim-card__meta dt {
+  color: #849194;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.claim-card__meta dd {
+  color: #33484b;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.claim-card__description {
+  color: #617073;
+  line-height: 1.6;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.claim-card__footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.claim-form-alert {
+  margin-bottom: 16px;
+}
+

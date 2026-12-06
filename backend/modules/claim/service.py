@@ -1,0 +1,78 @@
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.exceptions import BadRequestError
+from modules.claim.exceptions import (
+    ClaimNotFoundError,
+    PolicyNotActiveError,
+    PolicyNotFoundError,
+)
+from modules.claim.models import Claim, Policy
+from modules.claim.repository import ClaimRepository, PolicyRepository
+from modules.claim.schemas import CLAIM_TYPES, ClaimCreate
+
+
+class ClaimService:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+        self.policies = PolicyRepository(session)
+        self.claims = ClaimRepository(session)
+
+    async def list_policies(self, user_id: int) -> list[Policy]:
+        return await self.policies.list_owned(user_id)
+
+    async def list_claims(self, user_id: int) -> list[Claim]:
+        return await self.claims.list_owned(user_id)
+
+    async def get_claim(self, claim_id: UUID, user_id: int) -> Claim:
+        claim = await self.claims.find_owned(claim_id, user_id)
+        if claim is None:
+            raise ClaimNotFoundError
+        return claim
+
+    async def submit_claim(self, user_id: int, data: ClaimCreate) -> Claim:
+        if data.claim_type not in CLAIM_TYPES:
+            raise BadRequestError(f"不支持的理赔类型：{data.claim_type}")
+
+        policy = await self.policies.find_owned(data.policy_id, user_id)
+        if policy is None:
+            raise PolicyNotFoundError
+        if policy.status != "active":
+            raise PolicyNotActiveError
+
+        claim_number = await self._generate_claim_number()
+        claim = Claim(
+            id=uuid4(),
+            user_id=user_id,
+            policy_id=policy.id,
+            product_id=policy.product_id,
+            claim_number=claim_number,
+            claim_type=data.claim_type,
+            amount=data.amount,
+            description=data.description,
+            status="submitted",
+            submitted_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
+        )
+        try:
+            await self.claims.add(claim)
+            await self.session.commit()
+            await self.session.refresh(claim)
+            return claim
+        except Exception:
+            await self.session.rollback()
+            raise
+
+    async def _generate_claim_number(self) -> str:
+        date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
+        for sequence in range(1, 10000):
+            number = f"CLM-{date_part}-{sequence:04d}"
+            if not await self.claims.exists_by_number(number):
+                return number
+        raise RuntimeError("当日理赔报案编号已用尽")
+
+    async def find_claimable_policies(self, user_id: int) -> list[Policy]:
+        policies = await self.policies.list_owned(user_id)
+        return [p for p in policies if p.status == "active"]
