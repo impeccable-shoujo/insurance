@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     login_lockout_minutes: int = 15
     trust_proxy_headers: bool = False
 
+    redis_url: str = ""
+
     milvus_host: str = "127.0.0.1"
     milvus_port: int = 19530
 

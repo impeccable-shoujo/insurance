@@ -6,6 +6,8 @@ import type {
   ClaimRecord,
   ClaimSubmitPayload,
   InsuranceCategory,
+  InsurancePlan,
+  MarkInsuredResponse,
   PlanInterrupt,
   Product,
 } from './types';
@@ -105,15 +107,18 @@ export function listProducts(
   return request<Product[]>(`/products${query ? `?${query}` : ''}`, { signal });
 }
 
-export function markPlanItemInsured(planId: string, itemId: string): Promise<unknown> {
-  return request<unknown>(
+export function markPlanItemInsured(
+  planId: string,
+  itemId: string,
+): Promise<MarkInsuredResponse> {
+  return request<MarkInsuredResponse>(
     `/insurance-plans/${encodeURIComponent(planId)}/items/${encodeURIComponent(itemId)}/insured`,
     { method: 'PATCH' },
   );
 }
 
-export function getInsurancePlan(planId: string): Promise<unknown> {
-  return request<unknown>(`/insurance-plans/${encodeURIComponent(planId)}`);
+export function getInsurancePlan(planId: string): Promise<InsurancePlan> {
+  return request<InsurancePlan>(`/insurance-plans/${encodeURIComponent(planId)}`);
 }
 
 export function listClaimPolicies(): Promise<ClaimPolicy[]> {

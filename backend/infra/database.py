@@ -1,6 +1,11 @@
+import asyncio
+from pathlib import Path
 from collections.abc import AsyncGenerator
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import text
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from common.models import Base
@@ -9,34 +14,40 @@ from core.logging import get_logger
 
 logger = get_logger(__name__)
 
+APP_ROOT = Path(__file__).resolve().parents[1]
 
 engine = create_async_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 AsyncSessionFactory = SessionLocal
 
 
+def alembic_config() -> Config:
+    config = Config(APP_ROOT / "alembic.ini")
+    config.set_main_option("script_location", str(APP_ROOT / "migrations"))
+    return config
+
+
 async def init_db() -> None:
     async with engine.begin() as connection:
         await connection.execute(text("SELECT 1"))
-        await connection.execute(
-            text(
-                "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
-                "token_version INTEGER NOT NULL DEFAULT 0"
-            )
-        )
-        await connection.execute(
-            text(
-                "CREATE TABLE IF NOT EXISTS rag_ingest_state ("
-                "product_id BIGINT PRIMARY KEY, "
-                "active_parent_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[], "
-                "pending_parent_ids TEXT[], "
-                "status VARCHAR(20) NOT NULL DEFAULT 'active', "
-                "error TEXT, "
-                "updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP"
-                ")"
-            )
-        )
+        await _sync_migrations(connection)
     logger.info("database connection ready")
+
+
+async def _sync_migrations(connection: Connection) -> None:
+    """存量库打 alembic 基线；后续增量变更通过 alembic upgrade head 应用。
+
+    全量 schema 由 deploy/postgres/init/*.sql 在空数据卷上创建，
+    因此这里不做任何 DDL，只保证 alembic_version 存在。
+    """
+    has_version_table = await connection.scalar(
+        text("SELECT to_regclass('public.alembic_version') IS NOT NULL")
+    )
+    if has_version_table:
+        return
+    # command.* 为同步 API 且内部自建引擎，放到工作线程执行避免阻塞事件循环
+    await asyncio.to_thread(command.stamp, alembic_config(), "head")
+    logger.info("alembic baseline stamped: schema provisioned outside alembic")
 
 
 async def close_db() -> None:

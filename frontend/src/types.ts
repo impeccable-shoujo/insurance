@@ -146,3 +146,31 @@ export interface ClaimSubmitPayload {
   amount?: number | null;
   description?: string;
 }
+
+export interface InsurancePlanItem {
+  id: string;
+  product_id: number;
+  priority: number;
+  recommendation_reason?: string | null;
+  annual_premium_budget?: number | string | null;
+  status: string;
+}
+
+export interface InsurancePlan {
+  id: string;
+  plan_name: string;
+  summary?: string | null;
+  insured_profile: Record<string, unknown>;
+  annual_premium_budget?: number | string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  items: InsurancePlanItem[];
+}
+
+export interface MarkInsuredResponse {
+  plan_id: string;
+  item_id: string;
+  item_status: string;
+  plan_status: string;
+}

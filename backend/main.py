@@ -11,6 +11,7 @@ from core.config import settings
 from core.csrf import CSRFMiddleware
 from core.exceptions import ApplicationError
 from core.logging import get_logger
+from core.rate_limit import login_limiter
 from infra.checkpointer import close_checkpointer, init_checkpointer
 from infra.database import close_db, init_db
 from modules.chat.router import router as chat_router
@@ -39,6 +40,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         logger.info("service stopping")
+        await login_limiter.close()
         close_rag()
         await close_checkpointer()
         await close_db()

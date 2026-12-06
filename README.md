@@ -195,7 +195,7 @@ cd backend
 uv run pytest -q
 ```
 
-当前覆盖（82 个用例）：认证安全、JWT/CSRF/限流、意图路由规则、RAG 检索与入库切换、条款改写事实守卫、ChatService SSE 事件与 interrupt 语义、方案归属隔离、理赔报案。测试不要求真实 API Key 或数据库连接（外部依赖通过 mock 注入）。
+当前覆盖（91 个用例）：认证安全、JWT/CSRF/限流（含 Redis 后端）、意图路由规则、RAG 检索与入库切换、条款改写事实守卫、ChatService SSE 事件与 interrupt 语义、方案归属隔离、理赔报案、Alembic 迁移链完整性。测试不要求真实 API Key 或数据库连接（外部依赖通过 mock 注入）。
 
 前端类型检查与构建：
 
@@ -259,8 +259,10 @@ npm run build
 
 ② `claim` 分支只做本人保单查询与报案入库，未接外部理赔系统；`human_handoff` 分支未接真实工单系统。
 
-③ 登录限流计数为进程内状态，多实例部署需换 Redis；登出会使该用户所有设备失效。
+③ 登录限流默认为进程内计数；设置 `REDIS_URL` 后改用 Redis 共享计数（compose 已内置 `redis` 服务），多实例部署时必须启用。登出会使该用户所有设备失效。
 
-④ 条款改写守卫是启发式校验（带单位数值多重集合 + 篇幅比例），能拦住金额/比例/期限被改和大幅删减，但不能证明语义完全等价；对法律文本零容忍的场景请设 `RAG_MARKDOWN_REWRITE=false`。
+④ 数据库 schema：全量结构由 `deploy/postgres/init/*.sql` 在空数据卷首次启动时创建（含种子数据）；服务启动时会自动为存量库打上 Alembic 基线。此后的增量变更请用 `alembic revision` 编写迁移并同步更新 init SQL，通过 `alembic upgrade head` 应用。
 
-⑤ 跨库入库切换保证「要么旧版本可用、要么新版本可用」，但 Milvus 与 PostgreSQL 无法分布式事务；清理旧数据失败时只会残留孤儿子块，检索按 active 父块过滤不受影响。
+⑤ 条款改写守卫是启发式校验（带单位数值多重集合 + 篇幅比例），能拦住金额/比例/期限被改和大幅删减，但不能证明语义完全等价；对法律文本零容忍的场景请设 `RAG_MARKDOWN_REWRITE=false`。
+
+⑥ 跨库入库切换保证「要么旧版本可用、要么新版本可用」，但 Milvus 与 PostgreSQL 无法分布式事务；清理旧数据失败时只会残留孤儿子块，检索按 active 父块过滤不受影响。

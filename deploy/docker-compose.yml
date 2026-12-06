@@ -106,12 +106,30 @@ services:
     networks:
       - insurance-net
 
+  redis:
+    image: redis:7.4-alpine
+    container_name: hm-redis
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    ports:
+      - "${EXPOSE_HOST:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - insurance-net
+
 volumes:
   postgres_data:
   etcd_data:
   minio_data:
   milvus_data:
   attu-data:
+  redis_data:
 
 networks:
   insurance-net:
