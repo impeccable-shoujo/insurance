@@ -1,15 +1,15 @@
 from decimal import Decimal
 
-from sqlalchemy import ARRAY, String, Text, Numeric
+from sqlalchemy import ARRAY, BigInteger, String, Text, Numeric
 from sqlalchemy.orm import Mapped, mapped_column
 
-from infra.database import Base
+from common.models import Base, CreateAtMixin, UpdateAtMixin
 
 
-class Product(Base):
+class Product(Base, CreateAtMixin, UpdateAtMixin):
     __tablename__ = "products"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     clause_name: Mapped[str] = mapped_column(String(300))
     category: Mapped[str] = mapped_column(String(50))
@@ -19,5 +19,5 @@ class Product(Base):
     min_premium: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     max_premium: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     target_group: Mapped[str | None] = mapped_column(String(300))
-    highlights: Mapped[list[str] | None] = mapped_column(ARRAY(String))
+    highlights: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     status: Mapped[str] = mapped_column(String(30))
