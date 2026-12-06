@@ -71,6 +71,14 @@ def patch_parent_store(monkeypatch):
     return apply
 
 
+def test_rag_package_import_does_not_connect_milvus() -> None:
+    import rag
+
+    assert rag.get_vector_store.cache_info().currsize == 0
+    assert rag.get_pipeline.cache_info().currsize == 0
+    assert rag.get_retriever.cache_info().currsize == 0
+
+
 def test_reranker_uses_dashscope_model() -> None:
     function = create_reranker("等待期是多少天")
 

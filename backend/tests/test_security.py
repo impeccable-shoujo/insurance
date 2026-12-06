@@ -1,7 +1,7 @@
 import jwt
 import pytest
 
-from core.config import settings
+from core.config import DEFAULT_JWT_SECRET, Settings, settings
 from core.exceptions import InvalidTokenError
 from core.security import (
     create_access_token,
@@ -9,6 +9,21 @@ from core.security import (
     hash_password,
     verify_password,
 )
+
+
+def test_production_rejects_default_jwt_secret() -> None:
+    with pytest.raises(ValueError, match="JWT_SECRET"):
+        Settings(app_env="production", jwt_secret=DEFAULT_JWT_SECRET, _env_file=None)
+
+
+def test_production_accepts_custom_jwt_secret() -> None:
+    config = Settings(app_env="production", jwt_secret="x" * 32, _env_file=None)
+    assert config.jwt_secret == "x" * 32
+
+
+def test_dev_allows_default_jwt_secret() -> None:
+    config = Settings(app_env="dev", _env_file=None)
+    assert config.jwt_secret == DEFAULT_JWT_SECRET
 
 
 def test_password_hash_uses_argon2_and_verifies() -> None:

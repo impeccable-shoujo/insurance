@@ -1,28 +1,43 @@
-from langchain_milvus import BM25BuiltInFunction, Milvus
-from langchain_ollama import OllamaEmbeddings
+from functools import cache
 
 from core.config import settings
-from rag.pipeline import RAGPipeline
-from rag.retriever import ParentChunkRetriever
 
-_embeddings = OllamaEmbeddings(model="qwen3-embedding:0.6b", dimensions=1024)
 
-_vector_store = Milvus(
-    embedding_function=_embeddings,
-    collection_name="insurance_collection",
-    builtin_function=BM25BuiltInFunction(analyzer_params={"type": "chinese"}),
-    vector_field=["dense", "sparse"],
-    connection_args={"uri": settings.milvus_url},
-    auto_id=True,
-)
+@cache
+def get_vector_store():
+    from langchain_milvus import BM25BuiltInFunction, Milvus
+    from langchain_ollama import OllamaEmbeddings
 
-pipeline = RAGPipeline(_vector_store)
-retriever = ParentChunkRetriever(_vector_store)
+    embeddings = OllamaEmbeddings(model="qwen3-embedding:0.6b", dimensions=1024)
+    return Milvus(
+        embedding_function=embeddings,
+        collection_name="insurance_collection",
+        builtin_function=BM25BuiltInFunction(analyzer_params={"type": "chinese"}),
+        vector_field=["dense", "sparse"],
+        connection_args={"uri": settings.milvus_url},
+        auto_id=True,
+    )
+
+
+@cache
+def get_pipeline():
+    from rag.pipeline import RAGPipeline
+
+    return RAGPipeline(get_vector_store())
+
+
+@cache
+def get_retriever():
+    from rag.retriever import ParentChunkRetriever
+
+    return ParentChunkRetriever(get_vector_store())
 
 
 def close_rag() -> None:
-    pipeline.close()
-    _vector_store.client.close()
+    if get_pipeline.cache_info().currsize:
+        get_pipeline().close()
+    if get_vector_store.cache_info().currsize:
+        get_vector_store().client.close()
 
 
-__all__ = ["pipeline", "retriever", "close_rag"]
+__all__ = ["get_vector_store", "get_pipeline", "get_retriever", "close_rag"]

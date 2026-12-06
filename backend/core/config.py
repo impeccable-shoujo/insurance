@@ -1,10 +1,12 @@
 from pathlib import Path
 from urllib.parse import quote, urlsplit, urlunsplit
 
-from pydantic import Field, computed_field
+from pydantic import Field, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_ROOT = Path(__file__).resolve().parents[1]
+
+DEFAULT_JWT_SECRET = "dev-only-secret-change-me-before-production-32bytes+"
 
 
 class Settings(BaseSettings):
@@ -15,6 +17,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "安心保 Agent Service"
+    app_env: str = "dev"
     app_host: str = "0.0.0.0"
     app_port: int = 8001
     log_level: str = "INFO"
@@ -31,7 +34,7 @@ class Settings(BaseSettings):
     dashscope_native_base_url: str = "https://dashscope.aliyuncs.com/api/v1"
     dashscope_model: str = "deepseek-v4.1-flash-1017"
 
-    jwt_secret: str = "dev-only-secret-change-me-before-production-32bytes+"
+    jwt_secret: str = DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
     access_token_cookie: str = "access_token"
     access_token_expire_minutes: int = 60 * 24
@@ -48,6 +51,14 @@ class Settings(BaseSettings):
 
     milvus_host: str = "127.0.0.1"
     milvus_port: int = 19530
+
+    @model_validator(mode="after")
+    def reject_default_jwt_secret_in_production(self) -> "Settings":
+        if self.app_env == "production" and self.jwt_secret == DEFAULT_JWT_SECRET:
+            raise ValueError(
+                "生产环境（APP_ENV=production）必须通过环境变量配置强随机 JWT_SECRET"
+            )
+        return self
 
     @computed_field
     @property

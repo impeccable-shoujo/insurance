@@ -89,8 +89,8 @@ export async function logout(): Promise<void> {
   await request('/auth/logout', { method: 'POST' });
 }
 
-export function getCurrentUser(): Promise<BackendUser> {
-  return request<BackendUser>('/auth/me');
+export function getCurrentUser(signal?: AbortSignal): Promise<BackendUser> {
+  return request<BackendUser>('/auth/me', { signal });
 }
 
 export function listProducts(
@@ -165,10 +165,12 @@ export async function streamChat(
     onAdditionalInfo?: (info: unknown) => void;
     onInterrupt?: (interrupt: PlanInterrupt) => void;
   },
+  signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/chat`, {
     method: 'POST',
     credentials: 'include',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       ...csrfHeader(),

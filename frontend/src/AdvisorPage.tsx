@@ -41,6 +41,10 @@ interface AdvisorPageProps {
   onClaim: () => void;
 }
 
+function isAbortError(reason: unknown): boolean {
+  return reason instanceof DOMException && reason.name === 'AbortError';
+}
+
 export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct, onClaim }: AdvisorPageProps) {
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
@@ -58,6 +62,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
   const [selectedSource, setSelectedSource] = useState<SelectedSource | null>(null);
   const [planItemStatuses, setPlanItemStatuses] = useState<Record<string, ProductPlanStatus>>({});
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
   const planIdsKey = useMemo(
     () => collectPlanIds(messages, pendingInterrupt).join('|'),
     [messages, pendingInterrupt],
@@ -81,10 +86,16 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
     }
   }, [onSessionExpired]);
 
+  const abortInFlightStream = useCallback(() => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+  }, []);
+
   const openThread = useCallback(async (threadId: string) => {
+    abortInFlightStream();
     setActiveThreadId(threadId);
     await loadMessages(threadId);
-  }, [loadMessages]);
+  }, [abortInFlightStream, loadMessages]);
 
   const createThread = useCallback(async () => {
     const thread = await createChatThread();
@@ -96,6 +107,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
   }, []);
 
   async function startNewThread() {
+    abortInFlightStream();
     setError(null);
     try {
       await createThread();
@@ -136,6 +148,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
       const nextThreads = threads.filter((thread) => thread.id !== threadId);
       setThreads(nextThreads);
       if (activeThreadId === threadId) {
+        abortInFlightStream();
         const nextActive = nextThreads[0];
         setActiveThreadId(nextActive?.id ?? null);
         setMessages([]);
@@ -193,6 +206,8 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, sending]);
 
+  useEffect(() => abortInFlightStream, [abortInFlightStream]);
+
   useEffect(() => {
     const planIds = planIdsKey ? planIdsKey.split('|') : [];
     if (planIds.length === 0) {
@@ -226,6 +241,8 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
     setSending(true);
     setError(null);
     setPendingInterrupt(null);
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
     try {
       const threadId = activeThreadId ?? (await createThread()).id;
       setMessages((current) => [
@@ -240,7 +257,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
           setPendingInterrupt(interrupt);
           removeEmptyAssistantMessage();
         },
-      });
+      }, controller.signal);
       setThreads((current) =>
         current.map((thread) =>
           thread.id === threadId
@@ -249,6 +266,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
         ),
       );
     } catch (reason) {
+      if (isAbortError(reason)) return;
       if (isUnauthorized(reason)) {
         onSessionExpired();
         return;
@@ -256,6 +274,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
       setError(reason instanceof Error ? reason.message : '消息发送失败');
       setMessages((current) => current.filter((item) => item.content !== ''));
     } finally {
+      if (streamAbortRef.current === controller) streamAbortRef.current = null;
       setSending(false);
     }
   }
@@ -269,6 +288,8 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
     setPendingInterrupt(null);
     setSending(true);
     setError(null);
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
     setMessages((current) => [
       ...current,
       {
@@ -285,15 +306,17 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
           setPendingInterrupt(interrupt);
           removeEmptyAssistantMessage();
         },
-      });
-    } catch (reason) {
-      if (isUnauthorized(reason)) {
+      }, controller.signal);
+    } catch (error) {
+      if (isAbortError(error)) return;
+      if (isUnauthorized(error)) {
         onSessionExpired();
         return;
       }
-      setError(reason instanceof Error ? reason.message : '操作提交失败');
+      setError(error instanceof Error ? error.message : '操作提交失败');
       removeEmptyAssistantMessage();
     } finally {
+      if (streamAbortRef.current === controller) streamAbortRef.current = null;
       setSending(false);
     }
   }

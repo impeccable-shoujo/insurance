@@ -169,10 +169,13 @@ docker run -d -p 443:443 \
 ④ 后端同步开启安全 Cookie 与 origins（写入 `backend/.env`）：
 
 ```bash
+APP_ENV=production
 COOKIE_SECURE=true
 COOKIE_SAMESITE=lax
 CSRF_ALLOWED_ORIGINS=https://你的域名
 ```
+
+`APP_ENV=production` 时若 `JWT_SECRET` 仍为默认值，服务启动会直接报错，强制配置强随机密钥。
 
 `nginx-https.conf` 已配置 TLS 1.2/1.3、HTTP 自动跳转 HTTPS、HSTS 与安全响应头（`X-Content-Type-Options` / `X-Frame-Options` / `Referrer-Policy`）。首次上线建议用 SSL Labs 等工具核验配置等级。
 

@@ -29,7 +29,7 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
-    # 导入 rag 模块会初始化 Embedding / VectorStore / Pipeline / Retriever
+    # rag 模块懒加载：Embedding / VectorStore / Pipeline / Retriever 首次使用时才初始化
     from rag import close_rag
 
     checkpointer = await init_checkpointer()

@@ -79,9 +79,9 @@ async def query_product_clause(query: str, product_id: int, k: int = 3) -> str:
         product_id: 保险产品ID。
         k: 返回的条款片段数量，默认3。
     """
-    from rag import retriever
+    from rag import get_retriever
 
-    chunks = await retriever.retrieve(query, k, product_id)
+    chunks = await get_retriever().retrieve(query, k, product_id)
     if not chunks:
         return "没有查询到相关保险条款。"
 

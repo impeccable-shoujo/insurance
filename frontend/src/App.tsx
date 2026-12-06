@@ -40,7 +40,8 @@ export default function App() {
     window.addEventListener('popstate', updatePath);
 
     let active = true;
-    getCurrentUser()
+    const controller = new AbortController();
+    getCurrentUser(controller.signal)
       .then((response) => {
         if (active) setSession(normalizeSession(response));
       })
@@ -53,6 +54,7 @@ export default function App() {
 
     return () => {
       active = false;
+      controller.abort();
       window.removeEventListener('popstate', updatePath);
     };
   }, []);
