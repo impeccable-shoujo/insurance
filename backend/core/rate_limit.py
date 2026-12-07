@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from core.config import settings
-from core.exceptions import TooManyRequestsError
+from core.exceptions import QuotaExceededError, TooManyRequestsError
 
 
 @dataclass
@@ -130,4 +130,71 @@ def create_login_limiter() -> LoginRateLimiter | RedisLoginRateLimiter:
     )
 
 
+class RequestQuotaLimiter:
+    """固定窗口计数限流，用于注册、对话等「按次数配额」的场景。
+
+    与登录限流不同，这里统计的是成功请求数，窗口按时间整除切分；实现为
+    进程内字典，多实例部署时由 RedisRequestQuotaLimiter 共享计数。
+    """
+
+    def __init__(self) -> None:
+        self._counters: dict[tuple[str, int], int] = {}
+        self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _window(now: float, window_seconds: int) -> int:
+        return int(now // window_seconds)
+
+    async def hit(self, key: str, limit: int, window_seconds: int = 60) -> None:
+        if limit <= 0:
+            return
+        now = time.monotonic()
+        window = self._window(now, window_seconds)
+        async with self._lock:
+            self._purge(window)
+            counter_key = (key, window)
+            count = self._counters.get(counter_key, 0) + 1
+            self._counters[counter_key] = count
+        if count > limit:
+            raise QuotaExceededError()
+
+    def _purge(self, current_window: int) -> None:
+        expired = [key for key in self._counters if key[1] < current_window]
+        for key in expired:
+            del self._counters[key]
+
+    async def close(self) -> None:
+        return None
+
+
+class RedisRequestQuotaLimiter:
+    """Redis 版的固定窗口限流：INCR + EXPIRE，多实例共享同一计数器。"""
+
+    def __init__(self, redis: Any) -> None:
+        self.redis = redis
+
+    async def hit(self, key: str, limit: int, window_seconds: int = 60) -> None:
+        if limit <= 0:
+            return
+        window = int(time.time() // window_seconds)
+        redis_key = f"request_quota:{key}:{window}"
+        count = int(await self.redis.incr(redis_key))
+        if count == 1:
+            await self.redis.expire(redis_key, window_seconds + 5)
+        if count > limit:
+            raise QuotaExceededError()
+
+    async def close(self) -> None:
+        await self.redis.aclose()
+
+
+def create_quota_limiter() -> RequestQuotaLimiter | RedisRequestQuotaLimiter:
+    if settings.redis_url:
+        from redis.asyncio import Redis
+
+        return RedisRequestQuotaLimiter(Redis.from_url(settings.redis_url))
+    return RequestQuotaLimiter()
+
+
 login_limiter = create_login_limiter()
+quota_limiter = create_quota_limiter()

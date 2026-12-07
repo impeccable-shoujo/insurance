@@ -1,11 +1,12 @@
+import ipaddress
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
-from core.exceptions import InvalidTokenError, InvalidCredentialsError, UnauthorizedError
-from core.rate_limit import login_limiter
+from core.exceptions import InvalidCredentialsError, InvalidTokenError, UnauthorizedError
+from core.rate_limit import login_limiter, quota_limiter
 from core.security import create_access_token, decode_access_token
 from infra.database import get_session
 from modules.user.dependencies import CurrentUserId, get_token_from_cookie
@@ -20,12 +21,30 @@ def get_user_service(session: Annotated[AsyncSession, Depends(get_session)]) -> 
     return UserService(session)
 
 
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
 def client_ip(request: Request) -> str:
+    """解析客户端 IP。
+
+    X-Forwarded-For 是「客户端可伪造 + 代理逐跳追加」的链，只有最后一跳由我们信任的
+    反向代理写入，因此取最右值；同时校验必须是合法 IP，避免伪造值进入限流 key。
+    多级代理时应取「受信代理层数」对应的位置，或改用 PROXY protocol。
+    """
     if settings.trust_proxy_headers:
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+            candidate = forwarded.rsplit(",", 1)[-1].strip()
+            if _is_ip(candidate):
+                return candidate
+    if request.client is not None and request.client.host:
+        return request.client.host
+    return "unknown"
 
 
 def set_access_token_cookie(response: Response, user: User) -> None:
@@ -43,9 +62,15 @@ def set_access_token_cookie(response: Response, user: User) -> None:
 @router.post("/register", response_model=UserResponse, status_code=201)
 async def register(
     body: RegisterRequest,
+    request: Request,
     response: Response,
     service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserResponse:
+    await quota_limiter.hit(
+        f"register:{client_ip(request)}",
+        limit=settings.register_max_per_hour,
+        window_seconds=3600,
+    )
     user = await service.register(body)
     set_access_token_cookie(response, user)
     return UserResponse.model_validate(user)

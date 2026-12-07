@@ -3,7 +3,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions import InvalidCredentialsError, UserConflictError
-from core.security import hash_password, verify_password
+from core.security import (
+    dummy_password_hash,
+    hash_password_async,
+    verify_password_async,
+)
 from modules.user.models import User
 from modules.user.repository import UserRepository
 from modules.user.schemas import RegisterRequest
@@ -16,7 +20,11 @@ class UserService:
 
     async def authenticate(self, account: str, password: str) -> User:
         user = await self.repository.find_by_account(account)
-        if user is None or not verify_password(password, user.password_hash):
+        if user is None:
+            # 账号不存在时也执行一次等价开销的校验，避免通过响应耗时枚举账号
+            await verify_password_async(password, dummy_password_hash())
+            raise InvalidCredentialsError()
+        if not await verify_password_async(password, user.password_hash):
             raise InvalidCredentialsError()
         return user
 
@@ -27,7 +35,7 @@ class UserService:
         user = User(
             username=data.username,
             email=data.email,
-            password_hash=hash_password(data.password),
+            password_hash=await hash_password_async(data.password),
             display_name=data.display_name or data.username,
             status="active",
         )

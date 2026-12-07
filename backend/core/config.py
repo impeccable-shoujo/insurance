@@ -47,6 +47,11 @@ class Settings(BaseSettings):
 
     login_max_failures: int = 5
     login_lockout_minutes: int = 15
+    register_max_per_hour: int = 5
+    chat_requests_per_minute: int = 20
+    chat_requests_per_day: int = 500
+    password_hash_concurrency: int = 4
+    llm_timeout_seconds: float = 60.0
     trust_proxy_headers: bool = False
 
     redis_url: str = ""
