@@ -6,7 +6,7 @@ from langgraph.types import Command
 
 from agents.chitchat import init_chitchat_agent
 from agents.insurance_advisor import init_insurance_advisor
-from agents.intent_router import intent_router
+from agents.intent_router import get_intent_router
 from agents.schemas import InsuranceAgentContext, InsuranceAgentState, Intent
 from core.logging import get_logger
 from infra.database import AsyncSessionFactory
@@ -33,7 +33,7 @@ async def route_node(state: InsuranceAgentState) -> Command[Intent]:
     previous_ai_message = find_previous_ai_message(state["messages"])
     context = f"上轮对话工作流:{previous_workflow}\n上轮对话AI回复: {previous_ai_message}"
 
-    result = await intent_router.route(state["messages"][-1].content, context)
+    result = await get_intent_router().route(state["messages"][-1].content, context)
 
     if isinstance(result, str):
         return Command(
@@ -102,7 +102,7 @@ async def human_handoff_node(state: InsuranceAgentState) -> dict:
         "messages": [
             AIMessage(
                 "已记录您的人工服务请求。当前人工客服系统尚未接入，"
-                "如需紧急处理请拨打客服热线 400-000-0000。"
+                "如情况紧急请通过官方客服电话联系我们，以免耽误处理。"
                 f"（您刚才的诉求：{last_message}）"
             )
         ]

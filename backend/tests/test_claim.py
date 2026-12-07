@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -25,7 +25,7 @@ def make_policy(status="active", user_id=1):
         product_id=6,
         policy_number="POL-TEST-0001",
         status=status,
-        effective_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        effective_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
 
 
@@ -45,10 +45,19 @@ def make_service(policy=None, claims=None, existing_numbers=None):
     async def exists_by_number(number):
         return number in (existing_numbers or set())
 
+    async def latest_number(prefix):
+        candidates = sorted(
+            number
+            for number in (existing_numbers or set())
+            if number.startswith(prefix)
+        )
+        return candidates[-1] if candidates else None
+
     service.policies.find_owned = find_owned
     service.policies.list_owned = list_owned
     service.claims.list_owned = list_owned
     service.claims.exists_by_number = exists_by_number
+    service.claims.latest_number = latest_number
     service.claims.add = noop
     return service
 
@@ -77,7 +86,7 @@ async def test_submit_claim_creates_number_and_uses_policy_data():
 @pytest.mark.asyncio
 async def test_submit_claim_skips_existing_number():
     policy = make_policy()
-    date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
+    date_part = datetime.now(UTC).strftime("%Y%m%d")
     service = make_service(policy=policy, existing_numbers={f"CLM-{date_part}-0001"})
     data = ClaimCreate(policy_id=policy.id, claim_type="accident")
 
@@ -122,6 +131,50 @@ async def test_get_claim_rejects_foreign_claim():
 
     with pytest.raises(ClaimNotFoundError):
         await service.get_claim(uuid4(), 1)
+
+
+@pytest.mark.asyncio
+async def test_submit_claim_retries_on_number_conflict():
+    """并发撞号时重试，而不是把 IntegrityError 变成 500（P1-3）。"""
+    from sqlalchemy.exc import IntegrityError
+
+    policy = make_policy()
+    service = make_service(policy=policy)
+    calls = {"commit": 0}
+
+    async def flaky_commit():
+        calls["commit"] += 1
+        if calls["commit"] == 1:
+            raise IntegrityError("insert", {}, Exception("duplicate key"))
+
+    service.session.commit = flaky_commit
+
+    claim = await service.submit_claim(1, ClaimCreate(policy_id=policy.id, claim_type="medical"))
+
+    assert calls["commit"] == 2
+    assert claim.claim_number.startswith("CLM-")
+
+
+@pytest.mark.asyncio
+async def test_submit_claim_gives_up_after_repeated_conflicts():
+    from sqlalchemy.exc import IntegrityError
+
+    from modules.claim.service import CLAIM_NUMBER_ATTEMPTS
+
+    policy = make_policy()
+    service = make_service(policy=policy)
+    calls = {"commit": 0}
+
+    async def always_conflict():
+        calls["commit"] += 1
+        raise IntegrityError("insert", {}, Exception("duplicate key"))
+
+    service.session.commit = always_conflict
+
+    with pytest.raises(RuntimeError):
+        await service.submit_claim(1, ClaimCreate(policy_id=policy.id, claim_type="medical"))
+
+    assert calls["commit"] == CLAIM_NUMBER_ATTEMPTS
 
 
 @pytest.mark.asyncio

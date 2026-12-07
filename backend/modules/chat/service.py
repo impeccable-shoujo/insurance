@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from uuid import UUID
 
@@ -9,9 +10,21 @@ from langgraph.types import Command
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agents.schemas import AdditionalInfo, InsuranceAgentContext
+from core.logging import get_logger
 from modules.chat.schemas import ChatRequest
 from modules.chat_thread.exceptions import ChatThreadNotFoundError
 from modules.chat_thread.repository import ChatThreadRepository
+
+logger = get_logger(__name__)
+
+STREAM_ERROR_MESSAGE = "模型服务暂时不可用，请稍后重试。"
+
+
+def _last_ai_message_id(messages: list) -> str | None:
+    for message in reversed(messages):
+        if isinstance(message, AIMessage) and message.id:
+            return str(message.id)
+    return None
 
 
 class ChatService:
@@ -49,35 +62,58 @@ class ChatService:
         final_message_id: str | None = None
         additional_info: AdditionalInfo = {}
 
-        async for event in stream:
-            method = event["method"]
+        try:
+            async for event in stream:
+                method = event["method"]
 
-            if method == "messages":
-                params = event["params"]
-                data = params["data"][0]
-                if not params.get("namespace") and not isinstance(data, AIMessage):
-                    continue
+                if method == "messages":
+                    params = event["params"]
+                    data = params["data"][0]
+                    if not params.get("namespace") and not isinstance(data, AIMessage):
+                        continue
 
-                if isinstance(data, AIMessage):
-                    yield ServerSentEvent(data=data.text, event="message")
-                elif data.get("delta") and data["delta"].get("text"):
-                    yield ServerSentEvent(data=data["delta"]["text"], event="message")
-                elif data.get("event") == "message-start" and data.get("id"):
-                    final_message_id = data["id"]
+                    if isinstance(data, AIMessage):
+                        yield ServerSentEvent(data=data.text, event="message")
+                    elif data.get("delta") and data["delta"].get("text"):
+                        yield ServerSentEvent(data=data["delta"]["text"], event="message")
+                    elif data.get("event") == "message-start" and data.get("id"):
+                        final_message_id = data["id"]
 
-            elif method == "custom":
-                data = event["params"]["data"]
-                if isinstance(data, dict) and data.get("type") == "additional_info":
-                    additional_info = data.get("data", {})
-                    yield ServerSentEvent(data=additional_info, event="additional_info")
+                elif method == "custom":
+                    data = event["params"]["data"]
+                    if isinstance(data, dict) and data.get("type") == "additional_info":
+                        # 同一轮里可能多次查条款，合并而不是覆盖，否则只保留最后一组引用
+                        additional_info.update(data.get("data", {}))
+                        yield ServerSentEvent(data=additional_info, event="additional_info")
 
-        interrupts = await stream.interrupts()
-        for item in interrupts:
-            yield ServerSentEvent(data=item.value, event="interrupt")
+            interrupts = await stream.interrupts()
+            for item in interrupts:
+                yield ServerSentEvent(data=item.value, event="interrupt")
 
-        if final_message_id and additional_info and not interrupts:
-            await self.agent.aupdate_state(
-                config, {"additional_info": {final_message_id: additional_info}}
-            )
+            if additional_info and not interrupts:
+                message_id = await self._resolve_message_id(config, final_message_id)
+                if message_id:
+                    await self.agent.aupdate_state(
+                        config, {"additional_info": {message_id: additional_info}}
+                    )
+        except asyncio.CancelledError:
+            # 客户端断开：让取消继续向上传播，不当作业务错误
+            raise
+        except Exception:
+            logger.exception("chat stream failed", thread_id=str(request.thread_id))
+            yield ServerSentEvent(data=STREAM_ERROR_MESSAGE, event="error")
 
         yield ServerSentEvent(data="[DONE]", event="done")
+
+    async def _resolve_message_id(self, config: dict, fallback: str | None) -> str | None:
+        """确定引用要挂在哪条 AI 消息上。
+
+        流式事件里的 message-start 可能来自嵌套子图（namespace 非空），不一定等于
+        最终展示给用户的那条；以「状态里的最后一条 AIMessage」为准，取不到再退回事件。
+        """
+        try:
+            snapshot = await self.agent.aget_state(config)
+        except Exception:
+            logger.warning("read state failed, fallback to stream event message id")
+            return fallback
+        return _last_ai_message_id(snapshot.values.get("messages", [])) or fallback

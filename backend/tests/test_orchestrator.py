@@ -19,7 +19,7 @@ class FakeRouter:
 def patch_router(monkeypatch):
     def apply(result):
         router = FakeRouter(result)
-        monkeypatch.setattr("agents.orchestrator.intent_router", router)
+        monkeypatch.setattr("agents.orchestrator.get_intent_router", lambda: router)
         return router
 
     return apply

@@ -45,7 +45,7 @@ export function ThreadPanel({
               <MessageOutlined />
               <span className="thread-text">
                 <strong>{thread.title}</strong>
-                <small>{formatThreadTime(thread.created_at)}</small>
+                <small>{formatThreadTime(thread.updated_at)}</small>
               </span>
             </button>
             <div className="thread-actions">

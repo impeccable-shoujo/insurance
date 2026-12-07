@@ -19,14 +19,14 @@ class ProductService:
     async def list_candidates(
         self,
         categories: list[str],
-        premium_min: Decimal | None,
+        premium_below: Decimal | None,
         limit_per_category: int,
     ) -> list[Product]:
         candidate_products: list[Product] = []
         for category in dict.fromkeys(categories):
             products = await self.repository.find_limited_by_category(
                 category=category,
-                premium_min=premium_min,
+                premium_below=premium_below,
                 limit=limit_per_category,
             )
             candidate_products.extend(products)

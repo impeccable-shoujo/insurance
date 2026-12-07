@@ -24,6 +24,30 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 统一提取后端错误文案。
+ * 业务错误是 `{code, message}`；FastAPI 的 422 是 `{detail: [{msg, loc}, ...]}`，
+ * 直接取 detail 会把数组塞进 Error.message，界面上显示成 "[object Object]"。
+ */
+function errorMessage(body: unknown, fallback: string): string {
+  if (!body || typeof body !== 'object') return fallback;
+  const record = body as Record<string, unknown>;
+  if (typeof record.message === 'string' && record.message.trim()) {
+    return record.message;
+  }
+  if (typeof record.detail === 'string' && record.detail.trim()) {
+    return record.detail;
+  }
+  if (Array.isArray(record.detail)) {
+    for (const item of record.detail) {
+      if (item && typeof item === 'object' && typeof (item as { msg?: unknown }).msg === 'string') {
+        return (item as { msg: string }).msg;
+      }
+    }
+  }
+  return fallback;
+}
+
 const CSRF_COOKIE = 'csrf_token';
 const CSRF_HEADER = 'X-CSRF-Token';
 
@@ -51,7 +75,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new ApiError(
-      error?.message ?? error?.detail ?? '请求失败，请稍后重试',
+      errorMessage(error, '请求失败，请稍后重试'),
       response.status,
     );
   }
@@ -185,13 +209,14 @@ export async function streamChat(
   if (!response.ok || !response.body) {
     const error = await response.json().catch(() => null);
     throw new ApiError(
-      error?.message ?? error?.detail ?? '消息发送失败，请稍后重试',
+      errorMessage(error, '消息发送失败，请稍后重试'),
       response.status,
     );
   }
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  const state: StreamState = { error: null };
   let buffer = '';
   while (true) {
     const { value, done } = await reader.read();
@@ -199,11 +224,19 @@ export async function streamChat(
     buffer += decoder.decode(value, { stream: true });
     const parts = buffer.split(/\r?\n\r?\n/);
     buffer = parts.pop() ?? '';
-    parts.forEach((eventText) => handleSseEvent(eventText, handlers));
+    parts.forEach((eventText) => handleSseEvent(eventText, handlers, state));
   }
   if (buffer.trim()) {
-    handleSseEvent(buffer, handlers);
+    handleSseEvent(buffer, handlers, state);
   }
+  // 后端在流中推送了 error 事件：流本身没断，但这次回答是失败的
+  if (state.error) {
+    throw new ApiError(state.error, 500);
+  }
+}
+
+interface StreamState {
+  error: string | null;
 }
 
 function handleSseEvent(
@@ -213,6 +246,7 @@ function handleSseEvent(
     onAdditionalInfo?: (info: unknown) => void;
     onInterrupt?: (interrupt: PlanInterrupt) => void;
   },
+  state: StreamState,
 ) {
   const lines = eventText.split(/\r?\n/);
   const event = lines.find((line) => line.startsWith('event:'))?.slice(6).trim();
@@ -223,6 +257,10 @@ function handleSseEvent(
   if (!data) return;
   if (event === 'message') {
     handlers.onMessage(parseSseMessage(data));
+    return;
+  }
+  if (event === 'error') {
+    state.error = parseSseMessage(data) || '模型服务暂时不可用，请稍后重试。';
     return;
   }
   if (event === 'interrupt') {

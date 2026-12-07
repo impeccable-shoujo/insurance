@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -5,7 +6,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 
 from modules.chat.schemas import ChatRequest
-from modules.chat.service import ChatService
+from modules.chat.service import STREAM_ERROR_MESSAGE, ChatService
 from modules.chat_thread.exceptions import ChatThreadNotFoundError
 
 
@@ -40,6 +41,7 @@ class FakeAgent:
         self.stream = FakeStream(events, interrupts)
         self.inputs = []
         self.updated_states = []
+        self.state_messages: list = []
 
     async def astream_events(self, agent_input, config, version, context, transformers):
         self.inputs.append((agent_input, config, context))
@@ -47,6 +49,27 @@ class FakeAgent:
 
     async def aupdate_state(self, config, values):
         self.updated_states.append((config, values))
+
+    async def aget_state(self, config):
+        return SimpleNamespace(values={"messages": self.state_messages})
+
+
+class ExplodingStream(FakeStream):
+    def __init__(self) -> None:
+        super().__init__([])
+
+    def __aiter__(self):
+        async def generator():
+            yield {"method": "messages", "params": {"namespace": "", "data": [AIMessage(content="半截")]}}
+            raise RuntimeError("model exploded")
+
+        return generator()
+
+
+class ExplodingAgent(FakeAgent):
+    def __init__(self) -> None:
+        super().__init__([])
+        self.stream = ExplodingStream()
 
 
 def make_service(agent: FakeAgent, owned: bool = True) -> tuple[ChatService, FakeRepository]:
@@ -176,4 +199,88 @@ async def test_interrupt_prevents_state_update() -> None:
 
     assert ("interrupt", pending) in [(e.event, e.data) for e in events]
     assert events[-1].event == "done"
+    assert agent.updated_states == []
+
+
+@pytest.mark.asyncio
+async def test_reference_attaches_to_last_state_message() -> None:
+    """引用按状态里最后一条 AI 消息落库，而不是流里的 message-start 事件（P1-4）。"""
+    references = {"ref-001": {"clause_name": "test.pdf"}}
+    agent = FakeAgent(
+        [
+            ai_event({"event": "message-start", "id": "nested-msg"}, namespace="agent:sub"),
+            ai_event(AIMessage(content="答案", id="outer-msg")),
+            custom_event({"type": "additional_info", "data": references}),
+        ]
+    )
+    agent.state_messages = [HumanMessage(content="问"), AIMessage(content="答案", id="outer-msg")]
+    service, _ = make_service(agent)
+
+    [event async for event in service.stream_chat(7, ChatRequest(thread_id=uuid4(), message="等待期"))]
+
+    assert agent.updated_states[0][1] == {"additional_info": {"outer-msg": references}}
+
+
+@pytest.mark.asyncio
+async def test_reference_falls_back_to_stream_message_id_without_state() -> None:
+    references = {"ref-001": {"clause_name": "test.pdf"}}
+    agent = FakeAgent(
+        [
+            ai_event({"event": "message-start", "id": "msg-stream"}),
+            ai_event(AIMessage(content="答案", id="msg-stream")),
+            custom_event({"type": "additional_info", "data": references}),
+        ]
+    )
+    service, _ = make_service(agent)
+
+    [event async for event in service.stream_chat(7, ChatRequest(thread_id=uuid4(), message="等待期"))]
+
+    assert agent.updated_states[0][1] == {"additional_info": {"msg-stream": references}}
+
+
+@pytest.mark.asyncio
+async def test_multiple_reference_events_are_merged() -> None:
+    first = {"ref-001": {"clause_name": "a.pdf"}}
+    second = {"ref-002": {"clause_name": "b.pdf"}}
+    agent = FakeAgent(
+        [
+            ai_event({"event": "message-start", "id": "msg-1"}),
+            ai_event(AIMessage(content="答案", id="msg-1")),
+            custom_event({"type": "additional_info", "data": first}),
+            custom_event({"type": "additional_info", "data": second}),
+        ]
+    )
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(
+            7, ChatRequest(thread_id=uuid4(), message="对比两个产品")
+        )
+    ]
+
+    updates = [e.data for e in events if e.event == "additional_info"]
+    assert updates[-1] == {**first, **second}
+    assert agent.updated_states[0][1] == {
+        "additional_info": {"msg-1": {**first, **second}}
+    }
+
+
+@pytest.mark.asyncio
+async def test_stream_failure_emits_error_event_then_done() -> None:
+    agent = ExplodingAgent()
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(
+            7, ChatRequest(thread_id=uuid4(), message="你好")
+        )
+    ]
+
+    assert [(e.event, e.data) for e in events] == [
+        ("message", "半截"),
+        ("error", STREAM_ERROR_MESSAGE),
+        ("done", "[DONE]"),
+    ]
     assert agent.updated_states == []

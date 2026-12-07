@@ -24,6 +24,9 @@ class PolicyRepository:
         )
         return result.scalar_one_or_none()
 
+    def add(self, policy: Policy) -> None:
+        self.session.add(policy)
+
 
 class ClaimRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -48,6 +51,20 @@ class ClaimRepository:
             select(Claim.id).where(Claim.claim_number == claim_number)
         )
         return result.scalar_one_or_none() is not None
+
+    async def latest_number(self, prefix: str) -> str | None:
+        """取当日最大的报案号。
+
+        号码是零填充的（CLM-YYYYMMDD-0001），按字符串倒序即按序号倒序，
+        取一次就能得到下一个序号，避免从 0001 开始逐个探测。
+        """
+        result = await self.session.execute(
+            select(Claim.claim_number)
+            .where(Claim.claim_number.like(f"{prefix}%"))
+            .order_by(Claim.claim_number.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
 
     async def add(self, claim: Claim) -> None:
         self.session.add(claim)

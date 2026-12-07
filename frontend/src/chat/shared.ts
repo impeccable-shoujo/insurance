@@ -26,7 +26,7 @@ export function hasOwn(record: Record<string, unknown>, key: string): boolean {
 }
 
 export function productPlanStatus(value: unknown): ProductPlanStatus | null {
-  const status = textOf(value).toLowerCase();
+  const status = textOf(value).trim().toLowerCase();
   if (status === 'uninsured' || status === 'applying' || status === 'insured') return status;
   return null;
 }

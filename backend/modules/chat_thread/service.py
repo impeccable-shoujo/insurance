@@ -4,10 +4,13 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.logging import get_logger
 from modules.chat_thread.exceptions import ChatThreadNotFoundError
 from modules.chat_thread.models import ChatThread
 from modules.chat_thread.repository import ChatThreadRepository
 from modules.chat_thread.schemas import ChatHistoryResponse, ChatMessageResponse
+
+logger = get_logger(__name__)
 
 
 class ChatThreadService:
@@ -71,6 +74,15 @@ class ChatThreadService:
                 if hasattr(task, "interrupts") and task.interrupts:
                     interrupts = task.interrupts
                     break
+
+        if interrupts and len(interrupts) > 1:
+            # 目前前端一次只渲染一个确认卡片；多个中断并存时只回第一个，
+            # 这里显式记一笔，避免以后排查时以为是数据丢了。
+            logger.warning(
+                "multiple interrupts found, only the first is returned",
+                thread_id=str(thread_id),
+                count=len(interrupts),
+            )
 
         return ChatHistoryResponse(
             thread_id=thread_id,

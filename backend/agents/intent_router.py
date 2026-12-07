@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 from typing import Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -101,4 +102,7 @@ class IntentRouter:
             return RouteResult(intent="fallback", reason="模型意图识别失败")
 
 
-intent_router = IntentRouter()
+@lru_cache(maxsize=1)
+def get_intent_router() -> "IntentRouter":
+    """懒加载：模块导入时不创建 LLM 客户端（无 Key 也能 import / 跑测试）。"""
+    return IntentRouter()

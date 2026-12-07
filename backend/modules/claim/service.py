@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions import BadRequestError
@@ -12,6 +13,9 @@ from modules.claim.exceptions import (
 from modules.claim.models import Claim, Policy
 from modules.claim.repository import ClaimRepository, PolicyRepository
 from modules.claim.schemas import CLAIM_TYPES, ClaimCreate
+
+# 报案号冲突时的重试次数：并发下可能撞号，唯一索引会兜底
+CLAIM_NUMBER_ATTEMPTS = 5
 
 
 class ClaimService:
@@ -42,36 +46,43 @@ class ClaimService:
         if policy.status != "active":
             raise PolicyNotActiveError
 
-        claim_number = await self._generate_claim_number()
-        claim = Claim(
-            id=uuid4(),
-            user_id=user_id,
-            policy_id=policy.id,
-            product_id=policy.product_id,
-            claim_number=claim_number,
-            claim_type=data.claim_type,
-            amount=data.amount,
-            description=data.description,
-            status="submitted",
-            submitted_at=datetime.now(timezone.utc),
-            updated_at=datetime.now(timezone.utc),
-        )
-        try:
-            await self.claims.add(claim)
-            await self.session.commit()
+        # 先取号再插入；并发撞号时由 uk_claims_claim_number 唯一索引拦下并重试，
+        # 而不是把 IntegrityError 直接变成 500。
+        for _ in range(CLAIM_NUMBER_ATTEMPTS):
+            claim = Claim(
+                id=uuid4(),
+                user_id=user_id,
+                policy_id=policy.id,
+                product_id=policy.product_id,
+                claim_number=await self._generate_claim_number(),
+                claim_type=data.claim_type,
+                amount=data.amount,
+                description=data.description,
+                status="submitted",
+                submitted_at=datetime.now(UTC),
+                updated_at=datetime.now(UTC),
+            )
+            try:
+                await self.claims.add(claim)
+                await self.session.commit()
+            except IntegrityError:
+                await self.session.rollback()
+                continue
             await self.session.refresh(claim)
             return claim
-        except Exception:
-            await self.session.rollback()
-            raise
+
+        raise RuntimeError("理赔报案编号连续冲突，请稍后重试")
 
     async def _generate_claim_number(self) -> str:
-        date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
-        for sequence in range(1, 10000):
-            number = f"CLM-{date_part}-{sequence:04d}"
-            if not await self.claims.exists_by_number(number):
-                return number
-        raise RuntimeError("当日理赔报案编号已用尽")
+        date_part = datetime.now(UTC).strftime("%Y%m%d")
+        prefix = f"CLM-{date_part}-"
+        latest = await self.claims.latest_number(prefix)
+        sequence = 1
+        if latest and latest.startswith(prefix):
+            suffix = latest[len(prefix) :]
+            if suffix.isdigit():
+                sequence = int(suffix) + 1
+        return f"{prefix}{sequence:04d}"
 
     async def find_claimable_policies(self, user_id: int) -> list[Policy]:
         policies = await self.policies.list_owned(user_id)
