@@ -6,6 +6,7 @@ import {
 } from '@ant-design/icons';
 import { Alert, Button, Empty, Modal, Segmented, Skeleton } from 'antd';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { listProducts } from './api';
 import { AuthModal } from './AuthModal';
@@ -105,10 +106,10 @@ export function HomePage({
     <div className="page-shell">
       <header className="site-header">
         <div className="site-header__inner">
-          <a className="brand" href="/" aria-label="安心保首页">
+          <Link className="brand" to="/" aria-label="安心保首页">
             <span className="brand__mark"><SafetyCertificateOutlined /></span>
             <span><strong>安心保</strong><small>保险优选平台</small></span>
-          </a>
+          </Link>
           <nav className="site-nav" aria-label="主导航">
             <a className="is-active" href="#products">保险产品</a>
             <a href="#service">服务保障</a>

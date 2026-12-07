@@ -1,6 +1,6 @@
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, String
+from sqlalchemy import BigInteger, Index, String, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -9,6 +9,9 @@ from common.models import Base, CreateAtMixin, UpdateAtMixin
 
 class ChatThread(Base, CreateAtMixin, UpdateAtMixin):
     __tablename__ = "chat_threads"
+    __table_args__ = (
+        Index("idx_chat_threads_user_updated", "user_id", text("updated_at DESC")),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),

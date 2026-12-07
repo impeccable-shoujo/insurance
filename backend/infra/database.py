@@ -1,14 +1,11 @@
 import asyncio
-from pathlib import Path
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from common.models import Base
 from core.config import settings
 from core.logging import get_logger
 
@@ -21,7 +18,11 @@ SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSe
 AsyncSessionFactory = SessionLocal
 
 
-def alembic_config() -> Config:
+def alembic_config():
+    # alembic 导入时会注册插件并打 INFO 日志；只在真正需要打基线时才导入，
+    # 避免每次 import main 都刷一遍 alembic.runtime.plugins 的日志。
+    from alembic.config import Config
+
     config = Config(APP_ROOT / "alembic.ini")
     config.set_main_option("script_location", str(APP_ROOT / "migrations"))
     return config
@@ -45,6 +46,8 @@ async def _sync_migrations(connection: Connection) -> None:
     )
     if has_version_table:
         return
+    from alembic import command
+
     # command.* 为同步 API 且内部自建引擎，放到工作线程执行避免阻塞事件循环
     await asyncio.to_thread(command.stamp, alembic_config(), "head")
     logger.info("alembic baseline stamped: schema provisioned outside alembic")
@@ -55,6 +58,6 @@ async def close_db() -> None:
     logger.info("database connection closed")
 
 
-async def get_session() -> AsyncGenerator[AsyncSession, None]:
+async def get_session() -> AsyncGenerator[AsyncSession]:
     async with SessionLocal() as session:
         yield session

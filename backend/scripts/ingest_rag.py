@@ -5,27 +5,13 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from langchain_milvus import BM25BuiltInFunction, Milvus
-from langchain_ollama import OllamaEmbeddings
-
 from core.logging import get_logger
 from infra.database import AsyncSessionFactory, close_db
 from modules.product.repository import ProductRepository
+from rag import close_rag, get_vector_store
 from rag.pipeline import RAGPipeline
 
 logger = get_logger(__name__)
-
-
-def create_vector_store() -> Milvus:
-    embeddings = OllamaEmbeddings(model="qwen3-embedding:0.6b", dimensions=1024)
-    return Milvus(
-        embedding_function=embeddings,
-        collection_name="insurance_collection",
-        builtin_function=BM25BuiltInFunction(analyzer_params={"type": "chinese"}),
-        vector_field=["dense", "sparse"],
-        connection_args={"uri": "http://127.0.0.1:19530"},
-        auto_id=True,
-    )
 
 
 async def find_all_products():
@@ -35,8 +21,9 @@ async def find_all_products():
 
 
 async def main() -> None:
-    vector_store = create_vector_store()
-    pipeline = RAGPipeline(vector_store)
+    # 向量库连接参数统一由 rag.get_vector_store 从 settings 读取，
+    # 不要在脚本里再硬编码一份（历史上因此出现过「服务连 A、入库连 B」）。
+    pipeline = RAGPipeline(get_vector_store())
     try:
         products = await find_all_products()
         logger.info("开始构建RAG知识库", product_count=len(products))
@@ -51,7 +38,7 @@ async def main() -> None:
         logger.info("RAG知识库构建完成", product_count=len(products))
     finally:
         pipeline.close()
-        vector_store.client.close()
+        close_rag()
         await close_db()
 
 

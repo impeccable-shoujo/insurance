@@ -2,16 +2,28 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, Numeric, String, Text, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
+from sqlalchemy import (
+    BigInteger,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from common.models import Base, CreateAtMixin, UpdateAtMixin
-from modules.user.models import User  # 注册 users 表，保证外键可解析
+from modules.user.models import User  # noqa: F401  导入即注册 users 表，保证外键可解析
 
 
 class InsurancePlan(Base, CreateAtMixin, UpdateAtMixin):
     __tablename__ = "insurance_plans"
+    __table_args__ = (Index("idx_insurance_plans_user", "user_id", "status"),)
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -36,6 +48,10 @@ class InsurancePlan(Base, CreateAtMixin, UpdateAtMixin):
 
 class InsurancePlanItem(Base, CreateAtMixin, UpdateAtMixin):
     __tablename__ = "insurance_plan_items"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "product_id", name="uk_insurance_plan_items_plan_product"),
+        Index("idx_insurance_plan_items_plan", "plan_id", "status"),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),

@@ -9,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { Alert, Button, Steps } from 'antd';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, markPlanItemInsured } from './api';
 import type { AuthSession } from './types';
@@ -29,10 +30,10 @@ const APPLICATION_STEPS = [
 ];
 
 export function ApplicationPage({ session, onBack, onSessionExpired, onClaim }: ApplicationPageProps) {
-  const params = new URLSearchParams(window.location.search);
-  const productId = params.get('product_id');
-  const planId = params.get('plan_id');
-  const itemId = params.get('item_id');
+  const [searchParams] = useSearchParams();
+  const productId = searchParams.get('product_id');
+  const planId = searchParams.get('plan_id');
+  const itemId = searchParams.get('item_id');
   const [currentStep, setCurrentStep] = useState(0);
   const [paying, setPaying] = useState(false);
   const [paid, setPaid] = useState(false);

@@ -30,7 +30,7 @@ import {
   type ProductPlanStatus,
 } from './chat/shared';
 import { ThreadPanel } from './chat/ThreadPanel';
-import type { AuthSession, ClauseSource, PlanInterrupt } from './types';
+import type { AuthSession, PlanInterrupt } from './types';
 import type { ChatMessage, ChatThread } from './types';
 
 interface AdvisorPageProps {

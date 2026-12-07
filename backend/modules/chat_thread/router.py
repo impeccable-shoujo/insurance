@@ -1,17 +1,16 @@
-from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infra.database import get_session
-from modules.user.dependencies import CurrentUserId
 from modules.chat_thread.schemas import (
     ChatHistoryResponse,
     ChatThreadCreate,
     ChatThreadResponse,
 )
 from modules.chat_thread.service import ChatThreadService
+from modules.user.dependencies import CurrentUserId
 
 router = APIRouter(prefix="/chat-threads", tags=["会话管理"])
 

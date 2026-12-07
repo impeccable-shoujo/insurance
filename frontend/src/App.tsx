@@ -1,9 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Spin } from 'antd';
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 import { getCurrentUser, logout as logoutRequest } from './api';
 import { normalizeSession } from './auth';
 import { HomePage } from './HomePage';
+import { NotFoundPage } from './NotFoundPage';
+import { applyPath } from './routes';
 import type { AuthSession } from './types';
 
 const AdvisorPage = lazy(() =>
@@ -16,31 +19,32 @@ const ClaimPage = lazy(() =>
   import('./ClaimPage').then((module) => ({ default: module.ClaimPage })),
 );
 
-function navigate(path: string) {
-  window.history.pushState({}, '', path);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+const PAGE_TITLES: Record<string, string> = {
+  '/': '安心保 · 保险智能商城',
+  '/advisor': '智能顾问 · 安心保',
+  '/apply': '投保流程 · 安心保',
+  '/claims': '理赔服务 · 安心保',
+};
+
+function Loading() {
+  return (
+    <div className="app-loading">
+      <Spin size="large" />
+    </div>
+  );
 }
 
-function applyPath(target: { productId: string; planId: string; itemId: string }) {
-  const params = new URLSearchParams({
-    product_id: target.productId,
-    plan_id: target.planId,
-    item_id: target.itemId,
-  });
-  return `/apply?${params.toString()}`;
-}
-
-export default function App() {
-  const [path, setPath] = useState(window.location.pathname);
+/** 路由与鉴权编排。抽出来是为了能在测试里用 MemoryRouter 单独挂载。 */
+export function AppRoutes() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
-    const updatePath = () => setPath(window.location.pathname);
-    window.addEventListener('popstate', updatePath);
-
-    let active = true;
     const controller = new AbortController();
+    let active = true;
+
     getCurrentUser(controller.signal)
       .then((response) => {
         if (active) setSession(normalizeSession(response));
@@ -55,20 +59,20 @@ export default function App() {
     return () => {
       active = false;
       controller.abort();
-      window.removeEventListener('popstate', updatePath);
     };
   }, []);
 
-  function authenticated(nextSession: AuthSession) {
-    setSession(nextSession);
-  }
+  useEffect(() => {
+    document.title = PAGE_TITLES[location.pathname] ?? '安心保 · 保险智能商城';
+    window.scrollTo({ top: 0 });
+  }, [location.pathname]);
 
   async function logout() {
     try {
       await logoutRequest();
     } finally {
       setSession(null);
-      if (path === '/advisor' || path === '/apply' || path === '/claims') navigate('/');
+      navigate('/');
     }
   }
 
@@ -78,64 +82,80 @@ export default function App() {
   }
 
   if (checkingSession) {
-    return (
-      <div className="app-loading">
-        <Spin size="large" />
-      </div>
-    );
+    return <Loading />;
   }
 
-  let page;
-  if (path === '/advisor' && session) {
-    page = (
-      <AdvisorPage
-        session={session}
-        onBack={() => navigate('/')}
-        onSessionExpired={sessionExpired}
-        onApplyProduct={(target) => navigate(applyPath(target))}
-        onClaim={() => navigate('/claims')}
-      />
-    );
-  } else if (path === '/apply' && session) {
-    page = (
-      <ApplicationPage
-        session={session}
-        onBack={() => navigate('/advisor')}
-        onSessionExpired={sessionExpired}
-        onClaim={() => navigate('/claims')}
-      />
-    );
-  } else if (path === '/claims' && session) {
-    page = (
-      <ClaimPage
-        session={session}
-        onBack={() => navigate('/')}
-        onSessionExpired={sessionExpired}
-      />
-    );
-  } else {
-    page = (
-      <HomePage
-        session={session}
-        initialAuthOpen={path === '/advisor' || path === '/apply' || path === '/claims'}
-        initialClaimOpen={path === '/claims'}
-        onAuthenticated={authenticated}
-        onLogout={() => void logout()}
-        onConsult={() => navigate('/advisor')}
-        onClaim={() => navigate('/claims')}
-      />
-    );
-  }
+  const homePage = (initialAuthOpen = false, initialClaimOpen = false) => (
+    <HomePage
+      session={session}
+      initialAuthOpen={initialAuthOpen}
+      initialClaimOpen={initialClaimOpen}
+      onAuthenticated={setSession}
+      onLogout={() => void logout()}
+      onConsult={() => navigate('/advisor')}
+      onClaim={() => navigate('/claims')}
+    />
+  );
 
   return (
-    <Suspense
-      fallback={
-        <div className="app-loading">
-          <Spin size="large" />
-        </div>
-      }
-    >
-      {page}
+    <Suspense fallback={<Loading />}>
+      <Routes>
+        <Route path="/" element={homePage()} />
+        <Route
+          path="/advisor"
+          element={
+            session ? (
+              <AdvisorPage
+                session={session}
+                onBack={() => navigate('/')}
+                onSessionExpired={sessionExpired}
+                onApplyProduct={(target) => navigate(applyPath(target))}
+                onClaim={() => navigate('/claims')}
+              />
+            ) : (
+              homePage(true)
+            )
+          }
+        />
+        <Route
+          path="/apply"
+          element={
+            session ? (
+              <ApplicationPage
+                session={session}
+                onBack={() => navigate('/advisor')}
+                onSessionExpired={sessionExpired}
+                onClaim={() => navigate('/claims')}
+              />
+            ) : (
+              homePage(true)
+            )
+          }
+        />
+        <Route
+          path="/claims"
+          element={
+            session ? (
+              <ClaimPage
+                session={session}
+                onBack={() => navigate('/')}
+                onSessionExpired={sessionExpired}
+              />
+            ) : (
+              homePage(true, true)
+            )
+          }
+        />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
     </Suspense>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
   );
 }

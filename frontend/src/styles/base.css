@@ -36,6 +36,41 @@ a {
   text-decoration: none;
 }
 
+.not-found {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  text-align: center;
+}
+
+.not-found main {
+  padding: 80px 24px;
+}
+
+.not-found h1 {
+  color: #0f3b38;
+  font-size: 28px;
+  margin: 0 0 12px;
+}
+
+.not-found p {
+  color: #5c6b6e;
+  margin: 0 0 24px;
+}
+
+.not-found__actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.app-loading {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 60vh;
+}
+
 .page-shell {
   min-height: 100vh;
   overflow-x: hidden;

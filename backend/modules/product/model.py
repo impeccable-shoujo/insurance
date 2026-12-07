@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import ARRAY, BigInteger, String, Text, Numeric
+from sqlalchemy import ARRAY, BigInteger, Index, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from common.models import Base, CreateAtMixin, UpdateAtMixin
@@ -8,6 +8,10 @@ from common.models import Base, CreateAtMixin, UpdateAtMixin
 
 class Product(Base, CreateAtMixin, UpdateAtMixin):
     __tablename__ = "products"
+    __table_args__ = (
+        Index("idx_products_category", "category"),
+        Index("idx_products_status", "status"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(200))

@@ -4,6 +4,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_openai import ChatOpenAI
 
 from core.config import settings
+from core.llm_logging import llm_call_logger
 
 
 def create_chat_model(
@@ -20,6 +21,8 @@ def create_chat_model(
         temperature=temperature,
         max_tokens=max_tokens,
         max_retries=2,
+        timeout=settings.llm_timeout_seconds,
+        callbacks=[llm_call_logger],
         **kwargs,
     )
 

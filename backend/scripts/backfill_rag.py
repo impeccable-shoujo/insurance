@@ -7,15 +7,16 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from infra.database import close_db
+from rag import close_rag, get_vector_store
 from rag.pipeline import RAGPipeline
-from scripts.ingest_rag import create_vector_store, find_all_products
+from scripts.ingest_rag import find_all_products
 
 PRODUCT_IDS = (8, 9, 11)
 
 
 async def main() -> None:
-    vector_store = create_vector_store()
-    pipeline = RAGPipeline(vector_store)
+    # 复用 rag 包的向量库单例，避免脚本里再写一份 Milvus 连接参数
+    pipeline = RAGPipeline(get_vector_store())
     products = await find_all_products()
     try:
         for product_id in PRODUCT_IDS:
@@ -25,11 +26,14 @@ async def main() -> None:
                 await pipeline.ingest(product)
                 print(f"  成功: 产品 {product_id}", flush=True)
             except Exception as exc:
-                print(f"  失败: 产品 {product_id} - {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+                print(
+                    f"  失败: 产品 {product_id} - {type(exc).__name__}: {str(exc)[:200]}",
+                    flush=True,
+                )
                 traceback.print_exc()
     finally:
         pipeline.close()
-        vector_store.client.close()
+        close_rag()
         await close_db()
 
 

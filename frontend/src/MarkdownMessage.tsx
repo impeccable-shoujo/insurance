@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
-import { API_BASE } from './api';
+import { isValidElement, useMemo } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import type { PluggableList } from 'unified';
+import { visit } from 'unist-util-visit';
+import type { Link, Parent, Root, Text } from 'mdast';
 
 interface MarkdownMessageProps {
   content: string;
@@ -13,292 +18,147 @@ export interface SourceReference {
   number: number;
 }
 
+const CITATION_PREFIX = '#ref:';
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 把正文里的 `ref-001` / `[ref-001]` 改写成内部链接 `#ref:ref-001`，
+ * 再由下面的 `a` 组件渲染成可点击角标。
+ *
+ * 用 remark 插件而不是字符串替换：引用标记会进入真正的语法树，标题、列表、
+ * 加粗里的引用都能正确处理，代码块里的同名字符串不会被误伤。
+ */
+function remarkSourceRefs(sourceIds: string[]) {
+  const pattern = new RegExp(`\\[?(${sourceIds.map(escapeRegExp).join('|')})\\]?`, 'g');
+
+  // 第一个返回函数是 unified 的 attacher，第二个才是真正处理语法树的 transformer
+  return () => (tree: Root) => {
+    if (sourceIds.length === 0) return;
+
+    visit(tree, 'text', (node: Text, index: number | undefined, parent: Parent | undefined) => {
+      if (index === undefined || !parent || !node.value) return;
+      const matches = Array.from(node.value.matchAll(pattern));
+      if (matches.length === 0) return;
+
+      const replacements: Array<Text | Link> = [];
+      let consumed = 0;
+      matches.forEach((match) => {
+        const start = match.index ?? 0;
+        if (start > consumed) {
+          replacements.push({ type: 'text', value: node.value.slice(consumed, start) });
+        }
+        replacements.push({
+          type: 'link',
+          url: `${CITATION_PREFIX}${match[1]}`,
+          children: [{ type: 'text', value: match[1] }],
+        });
+        consumed = start + match[0].length;
+      });
+      if (consumed < node.value.length) {
+        replacements.push({ type: 'text', value: node.value.slice(consumed) });
+      }
+
+      parent.children.splice(index, 1, ...replacements);
+      // 跳过刚插入的节点，避免 visit 再次进入它们
+      return index + replacements.length;
+    });
+  };
+}
+
+function safeHref(href: string): boolean {
+  const value = href.trim().toLowerCase();
+  if (!value) return false;
+  if (value.startsWith('http://') || value.startsWith('https://')) return true;
+  return value.startsWith('/') || value.startsWith('#');
+}
+
+function isExternal(href: string): boolean {
+  return /^https?:\/\//i.test(href.trim());
+}
+
+function textOfChildren(children: ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children);
+  if (Array.isArray(children)) return children.map(textOfChildren).join('');
+  if (isValidElement(children)) {
+    return textOfChildren((children.props as { children?: ReactNode }).children);
+  }
+  return '';
+}
+
 export function MarkdownMessage({
   content,
   sourceRefs = [],
   onSourceClick,
   shouldHighlightBlock,
 }: MarkdownMessageProps) {
-  const blocks = parseBlocks(resolveDownloadUrl(content));
+  const components = useMemo<Components>(() => {
+    const refNumbers = new Map(sourceRefs.map((item) => [item.sourceId, item.number]));
+
+    return {
+      // 标题整体降两级：卡片里只需要 h3~h6，与 styles/chat/markdown.css 的选择器对齐
+      h1: ({ node: _node, ...props }) => <h3 {...props} />,
+      h2: ({ node: _node, ...props }) => <h4 {...props} />,
+      h3: ({ node: _node, ...props }) => <h5 {...props} />,
+      h4: ({ node: _node, ...props }) => <h6 {...props} />,
+      h5: ({ node: _node, ...props }) => <h6 {...props} />,
+      h6: ({ node: _node, ...props }) => <h6 {...props} />,
+      p: ({ node: _node, children, ...props }) => {
+        const highlighted = shouldHighlightBlock?.(textOfChildren(children)) ?? false;
+        return (
+          <p className={highlighted ? 'is-highlighted' : undefined} {...props}>
+            {children}
+          </p>
+        );
+      },
+      table: ({ node: _node, children, ...props }) => (
+        <div className="markdown-table-wrap">
+          <table {...props}>{children}</table>
+        </div>
+      ),
+      a: ({ node: _node, href = '', children, ...props }) => {
+        if (href.startsWith(CITATION_PREFIX)) {
+          const sourceId = href.slice(CITATION_PREFIX.length);
+          const number = refNumbers.get(sourceId);
+          if (number === undefined) return <>{children}</>;
+          return (
+            <button
+              className="source-citation"
+              type="button"
+              onClick={() => onSourceClick?.(sourceId)}
+            >
+              [{number}]
+            </button>
+          );
+        }
+        if (!safeHref(href)) return <>{children}</>;
+        const external = isExternal(href);
+        return (
+          <a
+            href={href}
+            target={external ? '_blank' : undefined}
+            rel={external ? 'noreferrer' : undefined}
+            {...props}
+          >
+            {children}
+          </a>
+        );
+      },
+    };
+  }, [onSourceClick, shouldHighlightBlock, sourceRefs]);
+
+  const remarkPlugins = useMemo<PluggableList>(
+    () => [remarkGfm, remarkSourceRefs(sourceRefs.map((item) => item.sourceId))],
+    [sourceRefs],
+  );
+
   return (
     <div className="markdown-message">
-      {blocks.map((block, index) =>
-        renderBlock(block, index, sourceRefs, onSourceClick, shouldHighlightBlock),
-      )}
+      <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
+        {content}
+      </ReactMarkdown>
     </div>
   );
-}
-
-type MarkdownBlock =
-  | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
-  | { type: 'paragraph'; text: string }
-  | { type: 'quote'; text: string }
-  | { type: 'list'; ordered: boolean; items: string[] }
-  | { type: 'code'; text: string }
-  | { type: 'table'; headers: string[]; rows: string[][] };
-
-function parseBlocks(markdown: string): MarkdownBlock[] {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  const blocks: MarkdownBlock[] = [];
-  let paragraph: string[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
-  let code: string[] | null = null;
-
-  function flushParagraph() {
-    if (paragraph.length === 0) return;
-    blocks.push({ type: 'paragraph', text: paragraph.join('\n') });
-    paragraph = [];
-  }
-
-  function flushList() {
-    if (!list) return;
-    blocks.push({ type: 'list', ordered: list.ordered, items: list.items });
-    list = null;
-  }
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (line.trim().startsWith('```')) {
-      flushParagraph();
-      flushList();
-      if (code) {
-        blocks.push({ type: 'code', text: code.join('\n') });
-        code = null;
-      } else {
-        code = [];
-      }
-      continue;
-    }
-    if (code) {
-      code.push(line);
-      continue;
-    }
-
-    if (!line.trim()) {
-      flushParagraph();
-      flushList();
-      continue;
-    }
-
-    const table = parseTable(lines, index);
-    if (table) {
-      flushParagraph();
-      flushList();
-      blocks.push({ type: 'table', headers: table.headers, rows: table.rows });
-      index = table.nextIndex - 1;
-      continue;
-    }
-
-    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
-    if (heading) {
-      flushParagraph();
-      flushList();
-      blocks.push({
-        type: 'heading',
-        level: heading[1].length as 1 | 2 | 3 | 4 | 5 | 6,
-        text: heading[2],
-      });
-      continue;
-    }
-
-    const unordered = /^\s*[-*]\s+(.+)$/.exec(line);
-    const ordered = /^\s*\d+[.)]\s+(.+)$/.exec(line);
-    if (unordered || ordered) {
-      flushParagraph();
-      const isOrdered = Boolean(ordered);
-      if (!list || list.ordered !== isOrdered) {
-        flushList();
-        list = { ordered: isOrdered, items: [] };
-      }
-      list.items.push((unordered ?? ordered)?.[1] ?? '');
-      continue;
-    }
-
-    const quote = /^\s*>\s?(.+)$/.exec(line);
-    if (quote) {
-      flushParagraph();
-      flushList();
-      blocks.push({ type: 'quote', text: quote[1] });
-      continue;
-    }
-
-    flushList();
-    paragraph.push(line);
-  }
-
-  if (code) blocks.push({ type: 'code', text: code.join('\n') });
-  flushParagraph();
-  flushList();
-  return blocks;
-}
-
-function renderBlock(
-  block: MarkdownBlock,
-  index: number,
-  sourceRefs: SourceReference[],
-  onSourceClick?: (sourceId: string) => void,
-  shouldHighlightBlock?: (text: string) => boolean,
-) {
-  switch (block.type) {
-    case 'heading': {
-      const Tag = `h${Math.min(block.level + 2, 6)}` as 'h3' | 'h4' | 'h5' | 'h6';
-      return <Tag key={index}>{renderInline(block.text, sourceRefs, onSourceClick)}</Tag>;
-    }
-    case 'paragraph':
-      return (
-        <p className={highlightClass(block.text, shouldHighlightBlock)} key={index}>
-          {renderInline(block.text, sourceRefs, onSourceClick)}
-        </p>
-      );
-    case 'quote':
-      return <blockquote key={index}>{renderInline(block.text, sourceRefs, onSourceClick)}</blockquote>;
-    case 'list': {
-      const Tag = block.ordered ? 'ol' : 'ul';
-      return (
-        <Tag key={index}>
-          {block.items.map((item, itemIndex) => (
-            <li key={`${index}-${itemIndex}`}>{renderInline(item, sourceRefs, onSourceClick)}</li>
-          ))}
-        </Tag>
-      );
-    }
-    case 'code':
-      return <pre key={index}><code>{block.text}</code></pre>;
-    case 'table':
-      return (
-        <div className="markdown-table-wrap" key={index}>
-          <table>
-            <thead>
-              <tr>
-                {block.headers.map((header, headerIndex) => (
-                  <th key={`${index}-h-${headerIndex}`}>
-                    {renderInline(header, sourceRefs, onSourceClick)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={`${index}-r-${rowIndex}`}>
-                  {block.headers.map((_, cellIndex) => (
-                    <td key={`${index}-r-${rowIndex}-${cellIndex}`}>
-                      {renderInline(row[cellIndex] ?? '', sourceRefs, onSourceClick)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-  }
-}
-
-function highlightClass(
-  text: string,
-  shouldHighlightBlock?: (text: string) => boolean,
-): string | undefined {
-  return shouldHighlightBlock?.(text) ? 'is-highlighted' : undefined;
-}
-
-function parseTable(lines: string[], startIndex: number) {
-  const header = splitTableRow(lines[startIndex]);
-  const separator = splitTableRow(lines[startIndex + 1] ?? '');
-  if (!header || !separator || header.length === 0 || separator.length !== header.length) {
-    return null;
-  }
-  if (!separator.every((cell) => /^:?-{3,}:?$/.test(cell.trim()))) {
-    return null;
-  }
-
-  const rows: string[][] = [];
-  let nextIndex = startIndex + 2;
-  while (nextIndex < lines.length) {
-    const row = splitTableRow(lines[nextIndex]);
-    if (!row || row.length === 0) break;
-    rows.push(row);
-    nextIndex += 1;
-  }
-  return { headers: header, rows, nextIndex };
-}
-
-function splitTableRow(line: string): string[] | null {
-  const trimmed = line.trim();
-  if (!trimmed.includes('|')) return null;
-  return trimmed
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((cell) => cell.trim());
-}
-
-function renderInline(
-  text: string,
-  sourceRefs: SourceReference[] = [],
-  onSourceClick?: (sourceId: string) => void,
-): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  const sourcePattern = sourceRefs.length
-    ? sourceRefs.map((item) => escapeRegExp(item.sourceId)).join('|')
-    : '';
-  const pattern = new RegExp(
-    `(\\[[^\\]]+\\]\\([^)]+\\)|\\*\\*[^*]+\\*\\*|\`[^\`]+\`${sourcePattern ? `|\\[?(?:${sourcePattern})\\]?` : ''})`,
-    'g',
-  );
-  let lastIndex = 0;
-  for (const match of text.matchAll(pattern)) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
-    }
-    const token = match[0];
-    const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
-    if (link) {
-      nodes.push(
-        <a key={match.index} href={resolveDownloadUrl(link[2])} target="_blank" rel="noreferrer">
-          {resolveDownloadUrl(link[1])}
-        </a>,
-      );
-    } else if (token.startsWith('**')) {
-      nodes.push(
-        <strong key={match.index}>
-          {renderInline(token.slice(2, -2), sourceRefs, onSourceClick)}
-        </strong>,
-      );
-    } else if (token.startsWith('`')) {
-      nodes.push(<code key={match.index}>{token.slice(1, -1)}</code>);
-    } else {
-      const sourceId = token.replace(/^\[/, '').replace(/\]$/, '');
-      const source = sourceRefs.find((item) => item.sourceId === sourceId);
-      if (source) {
-        nodes.push(
-          <button
-            className="source-citation"
-            key={match.index}
-            type="button"
-            onClick={() => onSourceClick?.(source.sourceId)}
-          >
-            [{source.number}]
-          </button>,
-        );
-      } else {
-        nodes.push(token);
-      }
-    }
-    lastIndex = match.index + token.length;
-  }
-  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
-  return nodes;
-}
-
-function resolveDownloadUrl(content: string): string {
-  return content
-    .replace(/\\?\{\s*\\?\{\s*download_(?:url|uri)\s*\\?\}\s*\\?\}/g, CLAIM_FORM_DOWNLOAD_URL)
-    .replace(/\\?\{\s*download_(?:url|uri)\s*\\?\}/g, CLAIM_FORM_DOWNLOAD_URL)
-    .replace(/%7Bdownload_(?:url|uri)%7D/gi, CLAIM_FORM_DOWNLOAD_URL);
-}
-
-const CLAIM_FORM_DOWNLOAD_URL = `${API_BASE}/claim-guides/application-form`;
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

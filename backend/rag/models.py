@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import ARRAY, BigInteger, String, Text
+from sqlalchemy import ARRAY, BigInteger, Index, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,6 +11,7 @@ class ParentChunk(Base, CreateAtMixin):
     """父知识块：保存完整条款章节，用于给 LLM 提供上下文与展示检索来源。"""
 
     __tablename__ = "parent_chunks"
+    __table_args__ = (Index("idx_parent_chunks_product", "product_id"),)
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     product_id: Mapped[int] = mapped_column(BigInteger)

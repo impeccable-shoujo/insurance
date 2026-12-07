@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Sequence
 from pathlib import Path
 from uuid import uuid4
@@ -48,14 +49,15 @@ class RAGPipeline:
         )
 
     async def ingest(self, product) -> None:
-        markdown = self._parse_and_optimize(product.clause_name)
+        # MinerU 解析与 LLM 改写都是同步阻塞调用，放进线程池，避免占用事件循环
+        markdown = await asyncio.to_thread(self._parse_and_optimize, product.clause_name)
         parent_chunks, child_chunks = self._chunk(markdown, product)
         parent_ids = [str(parent.id) for parent in parent_chunks]
         old_ids = await self._prepare_parents(product.id, parent_ids, parent_chunks)
         try:
-            self._add_child_chunks(child_chunks)
+            await self._add_child_chunks(child_chunks)
         except Exception as exc:
-            self._delete_child_chunks(product.id, parent_ids)
+            await self._delete_child_chunks(product.id, parent_ids)
             await self._fail_ingest(product.id, parent_ids, str(exc))
             raise
         await self._activate_parents(product.id, parent_ids)
@@ -170,9 +172,9 @@ class RAGPipeline:
                 chunk_repository.add_all(parent_chunks)
         return old_ids
 
-    def _add_child_chunks(self, child_chunks: list[Document]) -> None:
+    async def _add_child_chunks(self, child_chunks: list[Document]) -> None:
         if child_chunks:
-            self._vector_store.add_documents(child_chunks)
+            await asyncio.to_thread(self._vector_store.add_documents, child_chunks)
 
     async def _activate_parents(self, product_id: int, parent_ids: Sequence[str]) -> None:
         async with AsyncSessionFactory() as session:
@@ -206,19 +208,19 @@ class RAGPipeline:
                     state.pending_parent_ids = None
                 await ParentChunkRepository(session).delete_by_ids(pending_ids)
 
-    def _delete_child_chunks(self, product_id: int, parent_ids: Sequence[str]) -> None:
+    async def _delete_child_chunks(self, product_id: int, parent_ids: Sequence[str]) -> None:
         if not parent_ids:
             return
         expr = f"{product_filter(product_id)} and {parent_id_filter(parent_ids)}"
         try:
-            self._vector_store.delete(expr=expr)
+            await asyncio.to_thread(self._vector_store.delete, expr=expr)
         except Exception as exc:
             logger.warning("清理 Milvus 子块失败", product_id=product_id, error=str(exc)[:200])
 
     async def _cleanup_old(self, product_id: int, old_ids: Sequence[str]) -> None:
         if not old_ids:
             return
-        self._delete_child_chunks(product_id, old_ids)
+        await self._delete_child_chunks(product_id, old_ids)
         try:
             async with AsyncSessionFactory() as session:
                 async with session.begin():
