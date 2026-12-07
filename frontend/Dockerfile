@@ -2,7 +2,8 @@ FROM node:20-alpine AS build
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund --registry=https://registry.npmmirror.com \
+    && test -x node_modules/.bin/tsc
 
 COPY . .
 RUN npm run build
