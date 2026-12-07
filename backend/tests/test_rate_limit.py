@@ -2,8 +2,13 @@ import time
 
 import pytest
 
-from core.exceptions import TooManyRequestsError
-from core.rate_limit import LoginRateLimiter, RedisLoginRateLimiter
+from core.exceptions import QuotaExceededError, TooManyRequestsError
+from core.rate_limit import (
+    LoginRateLimiter,
+    RedisLoginRateLimiter,
+    RedisRequestQuotaLimiter,
+    RequestQuotaLimiter,
+)
 
 
 @pytest.mark.asyncio
@@ -120,3 +125,82 @@ async def test_redis_limiter_expired_lock_allows_check() -> None:
 
     await limiter.close()
     assert redis.closed
+
+
+# --- 固定窗口配额限流（注册 / 对话） ---------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_quota_blocks_after_limit() -> None:
+    limiter = RequestQuotaLimiter()
+
+    await limiter.hit("register:1.2.3.4", limit=2, window_seconds=3600)
+    await limiter.hit("register:1.2.3.4", limit=2, window_seconds=3600)
+
+    with pytest.raises(QuotaExceededError):
+        await limiter.hit("register:1.2.3.4", limit=2, window_seconds=3600)
+
+
+@pytest.mark.asyncio
+async def test_quota_keys_are_isolated() -> None:
+    limiter = RequestQuotaLimiter()
+    await limiter.hit("chat:1", limit=1, window_seconds=60)
+
+    with pytest.raises(QuotaExceededError):
+        await limiter.hit("chat:1", limit=1, window_seconds=60)
+    await limiter.hit("chat:2", limit=1, window_seconds=60)
+
+
+@pytest.mark.asyncio
+async def test_quota_resets_in_next_window(monkeypatch) -> None:
+    limiter = RequestQuotaLimiter()
+    clock = {"now": 1000.0}
+    monkeypatch.setattr("core.rate_limit.time.monotonic", lambda: clock["now"])
+
+    await limiter.hit("chat:1", limit=1, window_seconds=60)
+    with pytest.raises(QuotaExceededError):
+        await limiter.hit("chat:1", limit=1, window_seconds=60)
+
+    clock["now"] += 61
+    await limiter.hit("chat:1", limit=1, window_seconds=60)
+
+
+@pytest.mark.asyncio
+async def test_quota_zero_or_negative_limit_disables_check() -> None:
+    limiter = RequestQuotaLimiter()
+
+    for _ in range(5):
+        await limiter.hit("chat:1", limit=0, window_seconds=60)
+
+
+@pytest.mark.asyncio
+async def test_redis_quota_uses_incr_and_expire() -> None:
+    redis = FakeRedisQuota()
+    limiter = RedisRequestQuotaLimiter(redis)
+
+    await limiter.hit("chat:1", limit=2, window_seconds=60)
+    await limiter.hit("chat:1", limit=2, window_seconds=60)
+
+    with pytest.raises(QuotaExceededError):
+        await limiter.hit("chat:1", limit=2, window_seconds=60)
+
+    # 只在第一次自增时设置过期时间，避免每次都刷新 TTL 导致计数永不过期
+    assert list(redis.expires.values()) == [65]
+
+    await limiter.close()
+    assert redis.closed
+
+
+class FakeRedisQuota(FakeRedis):
+    def __init__(self) -> None:
+        super().__init__()
+        self.expires: dict[str, int] = {}
+
+    async def incr(self, key: str) -> int:
+        value = int(self.store.get(key, "0")) + 1
+        self.store[key] = str(value)
+        return value
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        self.expires[key] = seconds
+        return True

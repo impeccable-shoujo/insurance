@@ -41,12 +41,35 @@ dependencies = [
 dev = [
     "pytest>=9.0.0",
     "pytest-asyncio>=1.5.0",
+    "ruff>=0.9.0",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: 需要真实 PostgreSQL 的用例（设置 TEST_DATABASE_URL 后才运行）",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["data", "migrations/versions", ".venv"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC"]
+ignore = [
+    "B008",   # FastAPI 的 Depends() 默认值写法
+    "UP007",  # Optional[X] 风格保持现状，减少无意义 diff
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["agents", "common", "core", "infra", "modules", "rag", "scripts", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# 脚本需要先 sys.path.insert 再导入项目内模块
+"scripts/*.py" = ["E402"]
 
 [[tool.uv.index]]
 url = "https://pypi.tuna.tsinghua.edu.cn/simple"
