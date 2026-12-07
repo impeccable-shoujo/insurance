@@ -24,3 +24,7 @@ dist/
 deploy/milvus/user.yaml
 deploy/certs/
 2026-12-05/开发残留备份/
+
+# 本地工具产物（不属于源码）
+.workbuddy/
+.screenshots/

@@ -123,6 +123,62 @@ services:
     networks:
       - insurance-net
 
+  backend:
+    profiles: ["app"]
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: ${BACKEND_IMAGE:-hm-insurance-backend:latest}
+    container_name: hm-backend
+    env_file:
+      # 后端密钥（DASHSCOPE_API_KEY / JWT_SECRET / MINERU_TOKEN）仍放在 backend/.env，
+      # 缺失时不阻塞启动：没有 Key 时对话与入库会失败，但健康检查与产品列表可用。
+      - path: ../backend/.env
+        required: false
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8001
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
+      REDIS_URL: redis://redis:6379/0
+      MILVUS_HOST: milvus
+      MILVUS_PORT: 19530
+      TRUST_PROXY_HEADERS: "true"
+      CSRF_ALLOWED_ORIGINS: ${CSRF_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports:
+      - "${EXPOSE_HOST:-127.0.0.1}:${BACKEND_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - insurance-net
+
+  frontend:
+    profiles: ["app"]
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        NGINX_CONF: ${NGINX_CONF:-nginx.conf}
+    image: ${FRONTEND_IMAGE:-hm-insurance-frontend:latest}
+    container_name: hm-frontend
+    environment:
+      BACKEND_HOST: backend
+      BACKEND_PORT: 8001
+    ports:
+      - "${EXPOSE_HOST:-127.0.0.1}:${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - insurance-net
+
 volumes:
   postgres_data:
   etcd_data:

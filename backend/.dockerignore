@@ -1,0 +1,20 @@
+# 本地开发目录与缓存，不进镜像
+.venv/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+*.log
+.env
+.env.*
+
+# 条款 PDF 只用于离线的 RAG 入库，运行时不需要
+data/raw/kb/
+
+# 测试不进运行镜像
+tests/
+
+# 生成物
+*.tsbuildinfo
+dist/
