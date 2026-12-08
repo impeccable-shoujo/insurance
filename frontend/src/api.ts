@@ -5,6 +5,8 @@ import type {
   ClaimPolicy,
   ClaimRecord,
   ClaimSubmitPayload,
+  FeedbackRating,
+  FeedbackSummary,
   InsuranceCategory,
   InsurancePlan,
   MarkInsuredResponse,
@@ -186,6 +188,34 @@ export async function deleteChatThread(threadId: string): Promise<void> {
   await request<void>(`/chat-threads/${threadId}`, { method: 'DELETE' });
 }
 
+export function listThreadFeedback(threadId: string): Promise<FeedbackSummary[]> {
+  return request<FeedbackSummary[]>(`/feedback/threads/${encodeURIComponent(threadId)}`);
+}
+
+export function submitFeedback(
+  threadId: string,
+  messageId: string,
+  rating: FeedbackRating,
+  reason?: string,
+): Promise<unknown> {
+  return request('/feedback', {
+    method: 'POST',
+    body: JSON.stringify({
+      thread_id: threadId,
+      message_id: messageId,
+      rating,
+      reason: reason?.trim() || null,
+    }),
+  });
+}
+
+export async function deleteFeedback(threadId: string, messageId: string): Promise<void> {
+  await request<void>('/feedback', {
+    method: 'DELETE',
+    body: JSON.stringify({ thread_id: threadId, message_id: messageId }),
+  });
+}
+
 export async function streamChat(
   threadId: string,
   input: { message?: string; decision?: Record<string, unknown> },
@@ -193,6 +223,7 @@ export async function streamChat(
     onMessage: (chunk: string) => void;
     onAdditionalInfo?: (info: unknown) => void;
     onInterrupt?: (interrupt: PlanInterrupt) => void;
+    onDone?: (payload: { message_id: string | null }) => void;
   },
   signal?: AbortSignal,
 ): Promise<void> {
@@ -245,6 +276,7 @@ function handleSseEvent(
     onMessage: (chunk: string) => void;
     onAdditionalInfo?: (info: unknown) => void;
     onInterrupt?: (interrupt: PlanInterrupt) => void;
+    onDone?: (payload: { message_id: string | null }) => void;
   },
   state: StreamState,
 ) {
@@ -270,6 +302,15 @@ function handleSseEvent(
   }
   if (event === 'additional_info') {
     handlers.onAdditionalInfo?.(parseJsonLike(data) ?? data);
+    return;
+  }
+  if (event === 'done') {
+    const payload = parseJsonLike(data);
+    const messageId =
+      payload && typeof payload === 'object' && typeof (payload as { message_id?: unknown }).message_id === 'string'
+        ? (payload as { message_id: string }).message_id
+        : null;
+    handlers.onDone?.({ message_id: messageId });
   }
 }
 

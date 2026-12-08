@@ -17,6 +17,7 @@ from infra.database import close_db, init_db
 from modules.chat.router import router as chat_router
 from modules.chat_thread.router import router as chat_thread_router
 from modules.claim.router import router as claim_router
+from modules.feedback.router import router as feedback_router
 from modules.insurance_plan.router import router as insurance_plan_router
 from modules.product.router import router as product_router
 from modules.user.router import router as auth_router
@@ -67,6 +68,7 @@ def create_app(*, with_lifespan: bool = True) -> FastAPI:
     app.include_router(chat_thread_router, prefix="/api/v1")
     app.include_router(insurance_plan_router, prefix="/api/v1")
     app.include_router(claim_router, prefix="/api/v1")
+    app.include_router(feedback_router, prefix="/api/v1")
     app.include_router(chat_router, prefix="/api/v1")
 
     register_exception_handlers(app)

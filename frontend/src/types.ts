@@ -43,6 +43,7 @@ export interface ChatThread {
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  id?: string;
   additionalInfo?: AdditionalInfo[];
   additional_info?: unknown;
 }
@@ -117,6 +118,13 @@ export type AdditionalInfo =
   | { type: 'policies'; title: string; policies: AdditionalPolicy[] };
 
 export type ClaimType = 'medical' | 'accident' | 'critical_illness' | 'life';
+
+export type FeedbackRating = 'up' | 'down';
+
+export interface FeedbackSummary {
+  message_id: string;
+  rating: FeedbackRating;
+}
 
 export interface ClaimPolicy {
   id: string;

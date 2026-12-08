@@ -28,6 +28,7 @@ OWNED_TABLES: frozenset[str] = frozenset(
         "insurance_plans",
         "insurance_plan_items",
         "chat_threads",
+        "answer_feedback",
         "parent_chunks",
         "rag_ingest_state",
     }

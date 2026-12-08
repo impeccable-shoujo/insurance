@@ -12,11 +12,14 @@ import { attachInfoToLastAssistantMessage, normalizeAdditionalInfo } from './add
 import {
   createChatThread,
   deleteChatThread,
+  deleteFeedback,
   getChatHistory,
   getInsurancePlan,
   listChatThreads,
+  listThreadFeedback,
   renameChatThread,
   streamChat,
+  submitFeedback,
 } from './api';
 import { MessageContent } from './chat/MessageContent';
 import { PlanInterruptCard } from './chat/PlanInterruptCard';
@@ -30,7 +33,7 @@ import {
   type ProductPlanStatus,
 } from './chat/shared';
 import { ThreadPanel } from './chat/ThreadPanel';
-import type { AuthSession, PlanInterrupt } from './types';
+import type { AuthSession, FeedbackRating, PlanInterrupt } from './types';
 import type { ChatMessage, ChatThread } from './types';
 
 interface AdvisorPageProps {
@@ -61,6 +64,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
   const [rejectReason, setRejectReason] = useState('');
   const [selectedSource, setSelectedSource] = useState<SelectedSource | null>(null);
   const [planItemStatuses, setPlanItemStatuses] = useState<Record<string, ProductPlanStatus>>({});
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, FeedbackRating>>({});
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const planIdsKey = useMemo(
@@ -84,6 +88,15 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
     } finally {
       setLoadingMessages(false);
     }
+    // 已评状态独立加载：失败只影响"已评"高亮，不阻断历史消息展示
+    try {
+      const feedback = await listThreadFeedback(threadId);
+      setFeedbackMap(
+        Object.fromEntries(feedback.map((item) => [item.message_id, item.rating])),
+      );
+    } catch {
+      setFeedbackMap({});
+    }
   }, [onSessionExpired]);
 
   const abortInFlightStream = useCallback(() => {
@@ -103,6 +116,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
     setActiveThreadId(thread.id);
     setMessages([]);
     setPendingInterrupt(null);
+    setFeedbackMap({});
     return thread;
   }, []);
 
@@ -153,6 +167,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
         setActiveThreadId(nextActive?.id ?? null);
         setMessages([]);
         setPendingInterrupt(null);
+        setFeedbackMap({});
         if (nextActive) await loadMessages(nextActive.id);
       }
     } catch (reason) {
@@ -257,6 +272,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
           setPendingInterrupt(interrupt);
           removeEmptyAssistantMessage();
         },
+        onDone: attachMessageIdToLastAssistant,
       }, controller.signal);
       setThreads((current) =>
         current.map((thread) =>
@@ -306,6 +322,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
           setPendingInterrupt(interrupt);
           removeEmptyAssistantMessage();
         },
+        onDone: attachMessageIdToLastAssistant,
       }, controller.signal);
     } catch (error) {
       if (isAbortError(error)) return;
@@ -330,6 +347,51 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
       }
       return next;
     });
+  }
+
+  function attachMessageIdToLastAssistant(payload: { message_id: string | null }) {
+    const messageId = payload.message_id;
+    if (!messageId) return;
+    setMessages((current) => {
+      const next = [...current];
+      const last = next[next.length - 1];
+      if (last?.role === 'assistant' && !last.id) {
+        next[next.length - 1] = { ...last, id: messageId };
+      }
+      return next;
+    });
+  }
+
+  async function handleFeedback(
+    message: ChatMessage,
+    rating: FeedbackRating | null,
+    reason?: string,
+  ) {
+    if (!activeThreadId || !message.id || sending) return;
+    const messageId = message.id;
+    const current = feedbackMap[messageId] ?? null;
+    try {
+      if (current !== null && rating === null) {
+        // 撤销评价
+        await deleteFeedback(activeThreadId, messageId);
+        setFeedbackMap((currentMap) => {
+          const next = { ...currentMap };
+          delete next[messageId];
+          return next;
+        });
+        return;
+      }
+      if (rating !== null) {
+        await submitFeedback(activeThreadId, messageId, rating, reason);
+        setFeedbackMap((currentMap) => ({ ...currentMap, [messageId]: rating }));
+      }
+    } catch (caught) {
+      if (isUnauthorized(caught)) {
+        onSessionExpired();
+        return;
+      }
+      setError(caught instanceof Error ? caught.message : '反馈提交失败');
+    }
   }
 
   function appendAdditionalInfo(raw: unknown) {
@@ -392,11 +454,13 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
                     {message.content ? (
                       <MessageContent
                         message={message}
+                        feedback={message.id ? feedbackMap[message.id] ?? null : undefined}
                         onApplyProduct={onApplyProduct}
                         planItemStatuses={planItemStatuses}
                         onSourceClick={(source, answerContent) =>
                           setSelectedSource({ source, answerContent })
                         }
+                        onFeedback={(rating, reason) => void handleFeedback(message, rating, reason)}
                       />
                     ) : '正在整理回复...'}
                   </div>

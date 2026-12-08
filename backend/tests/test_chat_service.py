@@ -9,6 +9,12 @@ from modules.chat.schemas import ChatRequest
 from modules.chat.service import STREAM_ERROR_MESSAGE, ChatService
 from modules.chat_thread.exceptions import ChatThreadNotFoundError
 
+DONE_NULL = '{"message_id": null}'
+
+
+def done_event(message_id: str | None = None) -> tuple[str, str]:
+    return ("done", f'{{"message_id": "{message_id}"}}' if message_id else DONE_NULL)
+
 
 class FakeRepository:
     def __init__(self, owned: bool = True) -> None:
@@ -114,7 +120,7 @@ async def test_new_message_uses_human_message_input() -> None:
     assert agent_input["messages"][0].content == "你好"
     assert config["configurable"]["thread_id"] == str(thread_id)
     assert context.user_id == 7
-    assert [(e.event, e.data) for e in events] == [("done", "[DONE]")]
+    assert [(e.event, e.data) for e in events] == [done_event()]
 
 
 @pytest.mark.asyncio
@@ -152,7 +158,7 @@ async def test_ai_message_and_additional_info_are_streamed() -> None:
     assert [(e.event, e.data) for e in events] == [
         ("message", "等待期 180 天"),
         ("additional_info", references),
-        ("done", "[DONE]"),
+        done_event("msg-1"),
     ]
     assert agent.updated_states[0][1] == {"additional_info": {"msg-1": references}}
 
@@ -174,7 +180,7 @@ async def test_dict_delta_with_namespace_is_streamed() -> None:
         )
     ]
 
-    assert [(e.event, e.data) for e in events] == [("message", "片段"), ("done", "[DONE]")]
+    assert [(e.event, e.data) for e in events] == [("message", "片段"), done_event("msg-9")]
     assert agent.updated_states == []
 
 
@@ -281,6 +287,6 @@ async def test_stream_failure_emits_error_event_then_done() -> None:
     assert [(e.event, e.data) for e in events] == [
         ("message", "半截"),
         ("error", STREAM_ERROR_MESSAGE),
-        ("done", "[DONE]"),
+        done_event(),
     ]
     assert agent.updated_states == []

@@ -106,6 +106,7 @@ export function normalizeHistoryMessages(messages: ChatMessage[]): ChatMessage[]
   return messages.map((message) => ({
     role: message.role,
     content: message.content,
+    id: typeof message.id === 'string' && message.id ? message.id : undefined,
     additionalInfo: normalizeAdditionalInfo(message.additional_info),
   }));
 }

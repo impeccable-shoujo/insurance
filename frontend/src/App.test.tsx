@@ -100,8 +100,10 @@ describe('路由与鉴权编排', () => {
 
     renderAt('/advisor');
 
-    expect(await screen.findByText('智能顾问')).toBeDefined();
-    await waitFor(() => expect(document.title).toBe('智能顾问 · 安心保'));
+    // AdvisorPage 是 lazy chunk：冷启动（首次转译 antd 依赖图）可能远超默认 1s，
+    // 这里放宽到 15s，只验证"最终渲染出顾问页"，不断言导入耗时
+    expect(await screen.findByText('智能顾问', {}, { timeout: 15000 })).toBeDefined();
+    await waitFor(() => expect(document.title).toBe('智能顾问 · 安心保'), { timeout: 15000 });
     expect(screen.queryByText('欢迎来到安心保')).toBeNull();
   });
 });

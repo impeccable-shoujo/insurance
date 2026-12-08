@@ -36,6 +36,39 @@
   margin-top: 2px;
 }
 
+.feedback-bar {
+  margin-top: 8px;
+}
+
+.feedback-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #7d9095;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 4px 6px;
+}
+
+.feedback-btn:hover:not(:disabled) {
+  background: #eef6f5;
+  color: #087f73;
+}
+
+.feedback-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.feedback-btn--active.feedback-btn--up {
+  color: #087f73;
+}
+
+.feedback-btn--active.feedback-btn--down {
+  color: #c7362f;
+}
+
 .additional-products {
   display: grid;
   gap: 12px;

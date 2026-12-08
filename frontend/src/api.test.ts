@@ -109,6 +109,43 @@ describe('streamChat', () => {
     expect(init.credentials).toBe('include');
   });
 
+  it('done 事件携带 message_id 时透传给 onDone', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'event: message\ndata: 答案\n\n',
+          'event: done\ndata: {"message_id": "msg-42"}\n\n',
+        ]),
+      ),
+    );
+
+    const dones: Array<{ message_id: string | null }> = [];
+    await streamChat(
+      't',
+      { message: 'x' },
+      { onMessage: () => {}, onDone: (payload) => dones.push(payload) },
+    );
+
+    expect(dones).toEqual([{ message_id: 'msg-42' }]);
+  });
+
+  it('done 事件没有 message_id 时透传 null（interrupt 流程）', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(sseResponse(['event: done\ndata: {"message_id": null}\n\n'])),
+    );
+
+    const dones: Array<{ message_id: string | null }> = [];
+    await streamChat(
+      't',
+      { message: 'x' },
+      { onMessage: () => {}, onDone: (payload) => dones.push(payload) },
+    );
+
+    expect(dones).toEqual([{ message_id: null }]);
+  });
+
   it('把跨多个 chunk 切分的事件正确拼回', async () => {
     vi.stubGlobal(
       'fetch',

@@ -62,6 +62,7 @@ class ChatThreadService:
                     ChatMessageResponse(
                         role=role,
                         content=message.text,
+                        id=message.id,
                         additional_info=additional_infos.get(message.id),
                     )
                 )

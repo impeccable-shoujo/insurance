@@ -87,6 +87,18 @@ describe('normalizeHistoryMessages', () => {
   it('缺失引用时为空数组', () => {
     expect(normalizeHistoryMessages([{ role: 'user', content: '问' }])[0].additionalInfo).toEqual([]);
   });
+
+  it('保留消息 id，供回答反馈定位；空 id 视为缺失', () => {
+    const result = normalizeHistoryMessages([
+      { role: 'assistant', content: '答', id: 'msg-1' },
+      { role: 'assistant', content: '旧', id: '' },
+      { role: 'user', content: '问' },
+    ]);
+
+    expect(result[0].id).toBe('msg-1');
+    expect(result[1].id).toBeUndefined();
+    expect(result[2].id).toBeUndefined();
+  });
 });
 
 describe('小工具', () => {

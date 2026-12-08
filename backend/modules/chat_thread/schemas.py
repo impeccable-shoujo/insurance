@@ -26,6 +26,7 @@ class ChatThreadResponse(BaseSchema):
 class ChatMessageResponse(BaseModel):
     role: Literal["user", "assistant"]
     content: str
+    id: str | None = None
     additional_info: Any | None = None
 
 

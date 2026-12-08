@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from uuid import UUID
 
@@ -60,6 +61,7 @@ class ChatService:
         )
 
         final_message_id: str | None = None
+        message_id: str | None = None
         additional_info: AdditionalInfo = {}
 
         try:
@@ -90,9 +92,9 @@ class ChatService:
             for item in interrupts:
                 yield ServerSentEvent(data=item.value, event="interrupt")
 
-            if additional_info and not interrupts:
+            if not interrupts:
                 message_id = await self._resolve_message_id(config, final_message_id)
-                if message_id:
+                if additional_info and message_id:
                     await self.agent.aupdate_state(
                         config, {"additional_info": {message_id: additional_info}}
                     )
@@ -103,7 +105,11 @@ class ChatService:
             logger.exception("chat stream failed", thread_id=str(request.thread_id))
             yield ServerSentEvent(data=STREAM_ERROR_MESSAGE, event="error")
 
-        yield ServerSentEvent(data="[DONE]", event="done")
+        # done 携带最终 AI 消息 ID：前端用它给回答绑定反馈（点赞/点踩）。
+        # interrupt 流程没有可评价的最终消息，message_id 为 null。
+        yield ServerSentEvent(
+            data=json.dumps({"message_id": message_id}), event="done"
+        )
 
     async def _resolve_message_id(self, config: dict, fallback: str | None) -> str | None:
         """确定引用要挂在哪条 AI 消息上。

@@ -17,7 +17,7 @@ def test_migration_chain_has_single_head() -> None:
 
     heads = script.get_heads()
     assert len(heads) == 1
-    assert heads[0] == "0001_baseline"
+    assert heads[0] == "0002_answer_feedback"
 
 
 def test_baseline_revision_is_root() -> None:
