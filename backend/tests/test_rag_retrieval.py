@@ -51,8 +51,12 @@ def make_child(parent_id: str) -> SimpleNamespace:
     return SimpleNamespace(metadata={"parent_id": parent_id})
 
 
-def make_parent(parent_id: str) -> SimpleNamespace:
-    return SimpleNamespace(id=parent_id, content=f"content of {parent_id}")
+def make_parent(parent_id: str, section_path: list[str] | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=parent_id,
+        content=f"content of {parent_id}",
+        section_path=section_path or [],
+    )
 
 
 @pytest.fixture
@@ -144,6 +148,64 @@ async def test_retrieve_only_returns_active_ingest_version(patch_parent_store) -
     result = await ParentChunkRetriever(store).retrieve("等待期", 3, 42)
 
     assert [chunk.id for chunk in result] == [active_id]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_with_section_filters_parents_by_section_path(
+    monkeypatch, patch_parent_store
+) -> None:
+    """带 section 时超量召回，命中后按 section_path 子串过滤。"""
+    excluded_id = str(uuid4())
+    included_id = str(uuid4())
+    excluded = make_parent(excluded_id, section_path=["保险责任", "等待期"])
+    included = make_parent(included_id, section_path=["责任免除", "责任免除的情形"])
+    patch_parent_store([excluded, included])
+    store = FakeVectorStore([make_child(excluded_id), make_child(included_id)])
+
+    result = await ParentChunkRetriever(store).retrieve("哪些情况不赔", 3, 42, section="责任免除")
+
+    # 超量召回：k=3 时召回 12 个子块
+    assert store.calls["k"] == 12
+    assert [chunk.id for chunk in result] == [included_id]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_with_section_falls_back_to_content_search(
+    monkeypatch, patch_parent_store
+) -> None:
+    """section_path 全部落空时，退回正文 ILIKE 直查，而不是返回空。"""
+    orphan_id = str(uuid4())
+    orphan = make_parent(orphan_id, section_path=["保险责任"])
+    fallback = SimpleNamespace(
+        id=str(uuid4()),
+        content="本合同的责任免除情形包括故意行为。",
+        section_path=["附则"],
+    )
+    repo = patch_parent_store([orphan])
+
+    async def search_by_content(product_id, keyword, active_ids, limit):
+        assert keyword == "责任免除"
+        return [fallback]
+
+    repo.search_by_content = search_by_content
+    store = FakeVectorStore([make_child(orphan_id)])
+
+    result = await ParentChunkRetriever(store).retrieve("哪些情况不赔", 3, 42, section="责任免除")
+
+    assert [chunk.id for chunk in result] == [fallback.id]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_section_respects_recall_limit(monkeypatch, patch_parent_store) -> None:
+    """命中章节的父块按相关性顺序截断到 k 个。"""
+    ids = [str(uuid4()) for _ in range(5)]
+    parents = [make_parent(pid, section_path=["责任免除"]) for pid in ids]
+    patch_parent_store(parents)
+    store = FakeVectorStore([make_child(pid) for pid in ids])
+
+    result = await ParentChunkRetriever(store).retrieve("免责", 2, 42, section="责任免除")
+
+    assert [chunk.id for chunk in result] == ids[:2]
 
 
 def test_milvus_filters_reject_unsafe_values() -> None:

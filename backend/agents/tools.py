@@ -68,7 +68,9 @@ async def save_insurance_plan(
 
 
 @tool
-async def query_product_clause(query: str, product_id: int, k: int = 3) -> str:
+async def query_product_clause(
+    query: str, product_id: int, k: int = 3, section: str | None = None
+) -> str:
     """查询指定保险产品的条款内容。
 
     当用户询问某个保险产品的保障责任、等待期、免责条款等条款相关问题，且已知产品ID时使用。
@@ -77,10 +79,13 @@ async def query_product_clause(query: str, product_id: int, k: int = 3) -> str:
         query: 需要从保险条款中查询的问题。
         product_id: 保险产品ID。
         k: 返回的条款片段数量，默认3。
+        section: 章节关键词，可选。用户询问免责、除外责任、不保范围、
+            等待期、既往症等"什么情况不赔/不保"类问题时，传入对应章节名
+            （如"责任免除"、"等待期"），只在条款的该章节内检索。
     """
     from rag import get_retriever
 
-    chunks = await get_retriever().retrieve(query, k, product_id)
+    chunks = await get_retriever().retrieve(query, k, product_id, section=section)
     if not chunks:
         return "没有查询到相关保险条款。"
 

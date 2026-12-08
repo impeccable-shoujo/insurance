@@ -38,6 +38,30 @@ class ParentChunkRepository:
         )
         return result.all()
 
+    async def search_by_content(
+        self,
+        product_id: int,
+        keyword: str,
+        active_ids: set[str] | None,
+        limit: int,
+    ) -> list[ParentChunk]:
+        """章节过滤落空时的兜底：按关键词直查父块正文。
+
+        多取 3 倍再按 active_parent_ids 过滤截断，保证与检索同一套可见性规则。
+        """
+        result = await self.session.scalars(
+            select(ParentChunk)
+            .where(
+                ParentChunk.product_id == product_id,
+                ParentChunk.content.ilike(f"%{keyword}%"),
+            )
+            .limit(limit * 3)
+        )
+        chunks = list(result.all())
+        if active_ids is not None:
+            chunks = [chunk for chunk in chunks if str(chunk.id) in active_ids]
+        return chunks[:limit]
+
 
 class RagIngestStateRepository:
     def __init__(self, session: AsyncSession) -> None:
