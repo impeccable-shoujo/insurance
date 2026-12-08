@@ -24,4 +24,5 @@ class Product(Base, CreateAtMixin, UpdateAtMixin):
     max_premium: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     target_group: Mapped[str | None] = mapped_column(String(300))
     highlights: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    clause_no: Mapped[str | None] = mapped_column(String(60))
     status: Mapped[str] = mapped_column(String(30))

@@ -4,13 +4,34 @@ from fastapi.encoders import jsonable_encoder
 from langchain.tools import ToolRuntime, tool
 from langgraph.config import get_stream_writer
 from langgraph.types import interrupt
+from sqlalchemy import select
 
 from agents.schemas import InsuranceAgentContext
 from infra.database import AsyncSessionFactory
 from modules.insurance_plan.schemas import InsurancePlanCreate
 from modules.insurance_plan.service import InsurancePlanService
+from modules.product.model import Product
 from modules.product.schema import ProductResponse
 from modules.product.service import ProductService
+
+_page_locator = None
+
+
+def _get_page_locator():
+    """懒加载页码对齐器：pypdf 读取与页文本缓存只初始化一次。"""
+    global _page_locator
+    if _page_locator is None:
+        from rag.page_locator import PageLocator
+
+        _page_locator = PageLocator()
+    return _page_locator
+
+
+async def _product_clause_no(product_id: int) -> str | None:
+    async with AsyncSessionFactory() as session:
+        return await session.scalar(
+            select(Product.clause_no).where(Product.id == product_id)
+        )
 
 
 @tool
@@ -89,14 +110,23 @@ async def query_product_clause(
     if not chunks:
         return "没有查询到相关保险条款。"
 
-    sources = {
-        f"ref-{i:03d}": {
+    clause_no = await _product_clause_no(product_id)
+    locator = _get_page_locator()
+    sources = {}
+    for i, chunk in enumerate(chunks, start=1):
+        page_range = locator.locate(chunk.clause_name, chunk.content)
+        source = {
             "clause_name": chunk.clause_name,
             "section_path": chunk.section_path,
             "content": chunk.content,
         }
-        for i, chunk in enumerate(chunks, start=1)
-    }
+        # 注册号/页码取不到时缺省键而不是塞 null，前端按"无该字段"处理
+        if clause_no:
+            source["clause_no"] = clause_no
+        if page_range:
+            source["page_start"], source["page_end"] = page_range
+        sources[f"ref-{i:03d}"] = source
+
     writer = get_stream_writer()
     writer({"type": "additional_info", "data": sources})
 

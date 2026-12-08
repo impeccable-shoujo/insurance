@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS products (
     max_premium DECIMAL(14,2),
     target_group VARCHAR(300),
     highlights TEXT[],
+    clause_no VARCHAR(60),
     status VARCHAR(30) NOT NULL DEFAULT 'active',
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -76,6 +77,12 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('products', 'id'), 12, true);
+
+-- 条款注册号：由 scripts/extract_clause_no.py 从条款 PDF 首页提取，
+-- 人工核对后固化于此；识别不出（扫描件/无关键词）的保持为空，前端缺省不展示。
+UPDATE products SET clause_no = 'C00000232312022011201611' WHERE clause_name = '人保小学童2号Pro学平险学生幼儿意外伤害条款.pdf';
+UPDATE products SET clause_no = 'C00017932512025120573893' WHERE clause_name = '众安尊享e生百万医疗险2026版条款.pdf';
+UPDATE products SET clause_no = 'C00001432312022062408591' WHERE clause_name = '太平洋小蜜蜂6号综合意外险条款.pdf';
 
 INSERT INTO users (id, username, email, password_hash, display_name, status)
 VALUES (
@@ -258,6 +265,8 @@ COMMENT ON COLUMN products.max_premium IS '产品公开的最高保费参考，�
 COMMENT ON COLUMN products.target_group IS '适用人群说明';
 
 COMMENT ON COLUMN products.highlights IS '产品亮点列表';
+
+COMMENT ON COLUMN products.clause_no IS '条款注册号/备案号，从条款 PDF 首页提取，用于引用溯源展示';
 
 COMMENT ON COLUMN products.status IS '产品状态';
 

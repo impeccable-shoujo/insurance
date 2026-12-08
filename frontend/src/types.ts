@@ -67,6 +67,8 @@ export interface ClauseSource {
   document_name?: string | null;
   section_path?: string | string[] | null;
   clause_no?: string | null;
+  page_start?: number | null;
+  page_end?: number | null;
   content?: string | null;
   score?: number | null;
   [key: string]: unknown;

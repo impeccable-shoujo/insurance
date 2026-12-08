@@ -35,7 +35,16 @@ function findSourceIndex(content: string, sourceId: string): number {
 
 export function sourceReferenceLabel(source: ClauseSource): string {
   const registration = source.clause_no ? ` 注册号：${source.clause_no}` : '';
-  return `${documentName(source)}${registration}`;
+  const pages = pageRangeLabel(source);
+  return `${documentName(source)}${registration}${pages}`;
+}
+
+export function pageRangeLabel(source: ClauseSource): string {
+  const { page_start: start, page_end: end } = source;
+  if (typeof start !== 'number' || typeof end !== 'number' || start < 1 || end < start) {
+    return '';
+  }
+  return start === end ? `（第 ${start} 页）` : `（第 ${start}–${end} 页）`;
 }
 
 function documentName(source: ClauseSource): string {
@@ -61,6 +70,12 @@ export function ClauseSourceDetail({
               <div>
                 <dt>注册号</dt>
                 <dd>{source.clause_no}</dd>
+              </div>
+            ) : null}
+            {typeof source.page_start === 'number' && typeof source.page_end === 'number' ? (
+              <div>
+                <dt>页码</dt>
+                <dd>{pageRangeLabel(source).replace('（', '').replace('）', '')}</dd>
               </div>
             ) : null}
             {source.section_path ? (
