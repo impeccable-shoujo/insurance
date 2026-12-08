@@ -4,13 +4,16 @@ import {
   LoginOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Empty, Modal, Segmented, Skeleton } from 'antd';
+import { Alert, Button, Empty, message, Modal, Segmented, Skeleton } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { listProducts } from './api';
 import { AuthModal } from './AuthModal';
 import { CATEGORY_LABELS } from './categoryLabels';
+import { CompareBar } from './compare/CompareBar';
+import { CompareModal } from './compare/CompareTable';
+import { useCompare } from './compare/useCompare';
 import { ProductCard } from './ProductCard';
 import type { AuthSession, InsuranceCategory, Product } from './types';
 
@@ -55,6 +58,16 @@ export function HomePage({
   );
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const { ids: compareIds, selected: compareSelected, toggle: toggleCompare, clear: clearCompare } =
+    useCompare(products);
+
+  function handleToggleCompare(product: Product) {
+    const result = toggleCompare(product);
+    if (result === 'limit') {
+      message.warning('最多同时对比 3 款产品，请先移除已选产品');
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -182,7 +195,13 @@ export function HomePage({
           ) : products.length ? (
             <div className="product-grid">
               {products.map((product) => (
-                <ProductCard key={product.id} product={product} onView={setSelectedProduct} />
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  inCompare={compareIds.includes(product.id)}
+                  onView={setSelectedProduct}
+                  onToggleCompare={handleToggleCompare}
+                />
               ))}
             </div>
           ) : (
@@ -206,6 +225,19 @@ export function HomePage({
           setAfterLogin(null);
         }}
         onSuccess={authenticated}
+      />
+
+      <CompareBar
+        selected={compareSelected}
+        onRemove={handleToggleCompare}
+        onClear={clearCompare}
+        onOpen={() => setCompareOpen(true)}
+      />
+
+      <CompareModal
+        open={compareOpen}
+        selected={compareSelected}
+        onClose={() => setCompareOpen(false)}
       />
 
       <Modal

@@ -583,3 +583,152 @@ a {
   line-height: 1.8;
 }
 
+
+/* ==== S-4 产品对比 ==== */
+.product-card__compare.is-active {
+  color: #087f73;
+  font-weight: 600;
+}
+
+.compare-bar {
+  align-items: center;
+  background: #ffffff;
+  border-radius: 12px 12px 0 0;
+  bottom: 0;
+  box-shadow: 0 -4px 18px rgba(16, 42, 40, 0.16);
+  display: flex;
+  gap: 12px;
+  left: 0;
+  padding: 10px 16px;
+  position: fixed;
+  right: 0;
+  z-index: 900;
+}
+
+.compare-bar__icon {
+  color: #087f73;
+  font-size: 18px;
+}
+
+.compare-bar__items {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compare-bar__item {
+  align-items: center;
+  background: #eef6f5;
+  border: 1px solid #cfe5e2;
+  border-radius: 999px;
+  color: #243538;
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 6px;
+  max-width: 220px;
+  padding: 4px 10px;
+}
+
+.compare-bar__item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-bar__item .anticon {
+  color: #c7362f;
+}
+
+.compare-bar__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.compare-table-wrap {
+  overflow-x: auto;
+}
+
+.compare-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.compare-table th,
+.compare-table td {
+  border: 1px solid #ebeeee;
+  font-size: 13px;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.compare-table thead th {
+  background: #eef6f5;
+}
+
+.compare-table thead th strong {
+  display: block;
+  font-size: 13px;
+}
+
+.compare-table thead th small {
+  color: #8b9698;
+  font-weight: 400;
+}
+
+.compare-table tbody th {
+  background: #fafbfb;
+  color: #526165;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.compare-table__field-head {
+  color: #8b9698;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.compare-table__premium small {
+  color: #8b9698;
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.compare-table__highlights {
+  list-style: disc;
+  margin: 0;
+  padding-left: 16px;
+}
+
+@media (max-width: 600px) {
+  .compare-bar {
+    flex-wrap: wrap;
+  }
+
+  .compare-bar__items {
+    order: 3;
+    width: 100%;
+  }
+
+  .compare-table thead th,
+  .compare-table tbody th,
+  .compare-table td {
+    font-size: 12px;
+    padding: 8px;
+  }
+
+  .compare-table thead th small {
+    display: none;
+  }
+}
+
+.product-card__actions {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}

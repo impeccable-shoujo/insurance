@@ -1,4 +1,4 @@
-import { CheckCircleOutlined, RightOutlined, TeamOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, RightOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import { useState } from 'react';
 
@@ -7,10 +7,12 @@ import type { Product } from './types';
 
 interface ProductCardProps {
   product: Product;
+  inCompare: boolean;
   onView: (product: Product) => void;
+  onToggleCompare: (product: Product) => void;
 }
 
-export function ProductCard({ product, onView }: ProductCardProps) {
+export function ProductCard({ product, inCompare, onView, onToggleCompare }: ProductCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
   return (
@@ -54,9 +56,20 @@ export function ProductCard({ product, onView }: ProductCardProps) {
           <strong>¥{product.min_premium.toLocaleString('zh-CN')}</strong>
           <small>起</small>
         </div>
-        <Button type="link" onClick={() => onView(product)}>
-          查看详情 <RightOutlined />
-        </Button>
+        <div className="product-card__actions">
+          <Button
+            type="link"
+            size="small"
+            className={inCompare ? 'product-card__compare is-active' : 'product-card__compare'}
+            icon={<SwapOutlined />}
+            onClick={() => onToggleCompare(product)}
+          >
+            {inCompare ? '移出对比' : '加入对比'}
+          </Button>
+          <Button type="link" onClick={() => onView(product)}>
+            查看详情 <RightOutlined />
+          </Button>
+        </div>
       </div>
     </article>
   );
