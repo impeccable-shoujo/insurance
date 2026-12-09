@@ -1,4 +1,9 @@
+import { FilePdfOutlined } from '@ant-design/icons';
+import { Button } from 'antd';
+
 import { formatCategoryLabel } from '../categoryLabels';
+import { PolicyPrintView } from '../print/PolicyPrintView';
+import { usePrint } from '../print/usePrint';
 import type { AdditionalInfo, AdditionalPolicy } from '../types';
 import { textOf } from './shared';
 
@@ -24,11 +29,13 @@ export function PolicyInfoPanel({ info }: { info: AdditionalInfo[] | undefined }
 }
 
 function PolicyInfoCard({ policy }: { policy: AdditionalPolicy }) {
+  const { print, printNode } = usePrint();
   const productName = textOf(policy.product?.name ?? policy.policy_snapshot?.product_name ?? '保险产品');
   const category = textOf(policy.product?.category ?? policy.policy_snapshot?.category);
   const coverageAmount = policy.coverage_amount ?? policy.coverage_snapshot?.coverage_amount ?? policy.coverage_snapshot?.annual_limit;
   return (
     <article className="policy-card">
+      {printNode}
       <div className="policy-card__top">
         <div>
           <strong>{productName}</strong>
@@ -46,6 +53,17 @@ function PolicyInfoCard({ policy }: { policy: AdditionalPolicy }) {
         {coverageAmount ? <PolicyField label="保额/限额" value={`¥${formatMoney(coverageAmount)}`} /> : null}
         {policy.premium_amount ? <PolicyField label="保费" value={`¥${formatMoney(policy.premium_amount)} / 年`} /> : null}
       </dl>
+      <Button
+        className="policy-card__print"
+        size="small"
+        icon={<FilePdfOutlined />}
+        onClick={() => print(
+          <PolicyPrintView policy={policy} />,
+          `电子保单-${textOf(policy.policy_number) || productName}`,
+        )}
+      >
+        导出 PDF
+      </Button>
     </article>
   );
 }

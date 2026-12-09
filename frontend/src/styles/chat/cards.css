@@ -314,3 +314,7 @@
   line-height: 1.6;
   margin: 10px 0 0;
 }
+
+.policy-card__print {
+  margin-top: 4px;
+}

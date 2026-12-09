@@ -1,11 +1,14 @@
 import {
   CheckCircleOutlined,
+  FilePdfOutlined,
   SafetyCertificateOutlined,
   StopOutlined,
 } from '@ant-design/icons';
 import { Button } from 'antd';
 
 import { formatCategoryLabel } from '../categoryLabels';
+import { PlanPrintView } from '../print/PlanPrintView';
+import { usePrint } from '../print/usePrint';
 import type { PlanInterrupt } from '../types';
 import { ProductStatusAction } from './product';
 import {
@@ -37,8 +40,16 @@ export function PlanInterruptCard({
 }: PlanInterruptCardProps) {
   const items = extractPlanItems(interrupt.plan);
   const planId = planIdOf(interrupt.plan);
+  const { print, printNode } = usePrint();
+  const planName = textOf(
+    (interrupt.plan as Record<string, unknown> | null)?.name ??
+      (interrupt.plan as Record<string, unknown> | null)?.plan_name,
+  );
+  const printPlan = () =>
+    print(<PlanPrintView plan={interrupt.plan} />, `${planName || '保险方案'}-${Date.now()}`);
   return (
     <div className="plan-interrupt">
+      {printNode}
       <div className="plan-interrupt__header">
         <div>
           <span>方案确认</span>
@@ -84,6 +95,13 @@ export function PlanInterruptCard({
         <pre>{JSON.stringify(interrupt.plan, null, 2)}</pre>
       )}
       <div className="plan-actions">
+        <Button
+          icon={<FilePdfOutlined />}
+          disabled={items.length === 0}
+          onClick={printPlan}
+        >
+          导出方案书
+        </Button>
         <Button
           type="primary"
           icon={<CheckCircleOutlined />}

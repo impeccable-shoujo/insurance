@@ -1,0 +1,116 @@
+/* ==== S-6 打印导出（window.print 方案，零依赖） ==== */
+
+/* 屏显：打印视图不可见（只在打印时出现） */
+.print-view {
+  display: none;
+}
+
+@media print {
+  /* 只保留挂在 body 下的打印视图，隐藏应用外壳与 AntD 弹层 */
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+
+  .print-view {
+    display: block !important;
+    color: #1c2b2e;
+    font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+    font-size: 12pt;
+    line-height: 1.7;
+    padding: 4mm 2mm;
+  }
+
+  .print-view h1 {
+    font-size: 18pt;
+    margin: 0 0 4mm;
+    text-align: center;
+  }
+
+  .print-view h2 {
+    border-bottom: 1px solid #cfe5e2;
+    font-size: 13pt;
+    margin: 8mm 0 3mm;
+    padding-bottom: 2mm;
+  }
+
+  .print-view .print-meta {
+    color: #526165;
+    font-size: 10pt;
+    text-align: center;
+  }
+
+  .print-view table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .print-view th,
+  .print-view td {
+    border: 1px solid #cfd8d9;
+    font-size: 10.5pt;
+    padding: 2.5mm 3mm;
+    text-align: left;
+    vertical-align: top;
+    word-break: break-all;
+  }
+
+  .print-view thead th {
+    background: #eef6f5;
+  }
+
+  .print-view dl {
+    display: grid;
+    grid-template-columns: 28mm 1fr;
+    gap: 2mm 4mm;
+    margin: 0;
+  }
+
+  .print-view dl > div {
+    display: contents;
+  }
+
+  .print-view dt {
+    color: #526165;
+  }
+
+  .print-view dd {
+    margin: 0;
+  }
+
+  /* 页脚免责：打印时固定在每页底部 */
+  .print-view .print-footer {
+    border-top: 1px solid #cfd8d9;
+    bottom: 0;
+    color: #526165;
+    font-size: 9pt;
+    left: 0;
+    padding-top: 2mm;
+    position: fixed;
+    right: 0;
+  }
+
+  /* 不生效/已失效保单水印 */
+  .print-view .print-watermark {
+    border: 3px solid #c7362f;
+    color: rgba(199, 54, 47, 0.85);
+    font-size: 42pt;
+    font-weight: 700;
+    left: 50%;
+    letter-spacing: 8mm;
+    opacity: 0.35;
+    padding: 4mm 10mm;
+    position: absolute;
+    top: 45%;
+    transform: translate(-50%, -50%) rotate(-18deg);
+    white-space: nowrap;
+  }
+
+  .print-view {
+    position: relative;
+  }
+}
+
+@page {
+  margin: 16mm 14mm;
+  size: A4;
+}
