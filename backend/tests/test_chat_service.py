@@ -86,12 +86,108 @@ def make_service(agent: FakeAgent, owned: bool = True) -> tuple[ChatService, Fak
     return service, repository
 
 
+class FakeSession:
+    def __init__(self, store: list) -> None:
+        self.store = store
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    def add(self, obj):
+        self.store.append(obj)
+
+    async def commit(self):
+        return None
+
+
+class FakeSessionFactory:
+    def __init__(self) -> None:
+        self.store: list = []
+
+    def __call__(self):
+        return FakeSession(self.store)
+
+
 def ai_event(message: AIMessage, namespace: str = "agent") -> dict:
     return {"method": "messages", "params": {"namespace": namespace, "data": [message]}}
 
 
 def custom_event(data: dict) -> dict:
     return {"method": "custom", "params": {"data": data}}
+
+
+@pytest.mark.asyncio
+async def test_compliance_warning_emitted_and_logged(monkeypatch) -> None:
+    """回答含红线词时发 compliance_warning 事件并写留痕表。"""
+    import modules.chat.service as chat_service_module
+
+    factory = FakeSessionFactory()
+    monkeypatch.setattr(chat_service_module, "AsyncSessionFactory", factory)
+
+    thread_id = uuid4()
+    agent = FakeAgent([ai_event(AIMessage(content="这个产品稳赚不赔，放心买。", id="msg-9"))])
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(7, ChatRequest(thread_id=thread_id, message="稳吗"))
+    ]
+
+    assert [(e.event, e.data) for e in events] == [
+        ("message", "这个产品稳赚不赔，放心买。"),
+        ("compliance_warning", '{"rules": ["承诺收益"]}'),
+        done_event(),
+    ]
+    assert len(factory.store) == 1
+    event_row = factory.store[0]
+    assert event_row.user_id == 7
+    assert event_row.thread_id == thread_id
+    assert event_row.matched_rules == ["承诺收益"]
+    assert event_row.answer_snippet == "这个产品稳赚不赔，放心买。"
+
+
+@pytest.mark.asyncio
+async def test_compliance_log_failure_does_not_break_stream(monkeypatch) -> None:
+    """留痕写库失败只记日志，回答正常收尾。"""
+    import modules.chat.service as chat_service_module
+
+    class BrokenFactory:
+        def __call__(self):
+            raise RuntimeError("db down")
+
+    monkeypatch.setattr(chat_service_module, "AsyncSessionFactory", BrokenFactory())
+
+    agent = FakeAgent([ai_event(AIMessage(content="稳赚不赔", id="msg-9"))])
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(7, ChatRequest(thread_id=uuid4(), message="稳吗"))
+    ]
+
+    assert [e.event for e in events] == ["message", "compliance_warning", "done"]
+
+
+@pytest.mark.asyncio
+async def test_safe_answer_has_no_compliance_event(monkeypatch) -> None:
+    import modules.chat.service as chat_service_module
+
+    factory = FakeSessionFactory()
+    monkeypatch.setattr(chat_service_module, "AsyncSessionFactory", factory)
+
+    agent = FakeAgent([ai_event(AIMessage(content="等待期 180 天，以条款为准。", id="msg-1"))])
+    service, _ = make_service(agent)
+
+    events = [
+        event
+        async for event in service.stream_chat(7, ChatRequest(thread_id=uuid4(), message="等待期"))
+    ]
+
+    assert "compliance_warning" not in [e.event for e in events]
+    assert factory.store == []
 
 
 @pytest.mark.asyncio

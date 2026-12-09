@@ -223,6 +223,7 @@ export async function streamChat(
     onMessage: (chunk: string) => void;
     onAdditionalInfo?: (info: unknown) => void;
     onInterrupt?: (interrupt: PlanInterrupt) => void;
+    onComplianceWarning?: (rules: string[]) => void;
     onDone?: (payload: { message_id: string | null }) => void;
   },
   signal?: AbortSignal,
@@ -276,6 +277,7 @@ function handleSseEvent(
     onMessage: (chunk: string) => void;
     onAdditionalInfo?: (info: unknown) => void;
     onInterrupt?: (interrupt: PlanInterrupt) => void;
+    onComplianceWarning?: (rules: string[]) => void;
     onDone?: (payload: { message_id: string | null }) => void;
   },
   state: StreamState,
@@ -302,6 +304,17 @@ function handleSseEvent(
   }
   if (event === 'additional_info') {
     handlers.onAdditionalInfo?.(parseJsonLike(data) ?? data);
+    return;
+  }
+  if (event === 'compliance_warning') {
+    const payload = parseJsonLike(data);
+    const rules =
+      payload && typeof payload === 'object' && Array.isArray((payload as { rules?: unknown }).rules)
+        ? (payload as { rules: unknown[] }).rules.filter((rule): rule is string => typeof rule === 'string')
+        : [];
+    if (rules.length) {
+      handlers.onComplianceWarning?.(rules);
+    }
     return;
   }
   if (event === 'done') {

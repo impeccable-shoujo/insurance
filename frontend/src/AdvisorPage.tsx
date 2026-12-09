@@ -272,6 +272,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
           setPendingInterrupt(interrupt);
           removeEmptyAssistantMessage();
         },
+        onComplianceWarning: attachComplianceToLastAssistant,
         onDone: attachMessageIdToLastAssistant,
       }, controller.signal);
       setThreads((current) =>
@@ -322,6 +323,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
           setPendingInterrupt(interrupt);
           removeEmptyAssistantMessage();
         },
+        onComplianceWarning: attachComplianceToLastAssistant,
         onDone: attachMessageIdToLastAssistant,
       }, controller.signal);
     } catch (error) {
@@ -357,6 +359,17 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct,
       const last = next[next.length - 1];
       if (last?.role === 'assistant' && !last.id) {
         next[next.length - 1] = { ...last, id: messageId };
+      }
+      return next;
+    });
+  }
+
+  function attachComplianceToLastAssistant(rules: string[]) {
+    setMessages((current) => {
+      const next = [...current];
+      const last = next[next.length - 1];
+      if (last?.role === 'assistant' && !last.complianceRules?.length) {
+        next[next.length - 1] = { ...last, complianceRules: rules };
       }
       return next;
     });

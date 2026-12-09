@@ -44,6 +44,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   id?: string;
+  complianceRules?: string[];
   additionalInfo?: AdditionalInfo[];
   additional_info?: unknown;
 }

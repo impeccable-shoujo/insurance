@@ -10,6 +10,10 @@ export interface ApplyProductTarget {
 
 export type ProductPlanStatus = 'uninsured' | 'applying' | 'insured';
 
+// 每条 AI 回答末尾渲染的固定免责小字（前端追加，不写进消息正文与历史）。
+export const DISCLAIMER_TEXT =
+  '以上内容为 AI 生成的参考信息，具体保障责任、免责范围与理赔条件以保险条款及保险公司审核为准。';
+
 export const PRODUCT_STATUS_LABELS: Record<ProductPlanStatus, string> = {
   uninsured: '未投保',
   applying: '投保中',

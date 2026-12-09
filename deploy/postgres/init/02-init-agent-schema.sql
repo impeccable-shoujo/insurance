@@ -37,6 +37,19 @@ CREATE TABLE IF NOT EXISTS answer_feedback (
 CREATE INDEX IF NOT EXISTS idx_answer_feedback_user_created
     ON answer_feedback(user_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS compliance_events (
+    id UUID PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    thread_id UUID NOT NULL,
+    message_id VARCHAR(64),
+    matched_rules TEXT[] NOT NULL,
+    answer_snippet TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_compliance_events_created
+    ON compliance_events(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS rag_ingest_state (
     product_id BIGINT PRIMARY KEY,
     active_parent_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
@@ -53,8 +66,16 @@ COMMENT ON COLUMN chat_threads.title IS '会话列表展示标题';
 COMMENT ON COLUMN chat_threads.created_at IS '会话创建时间';
 COMMENT ON COLUMN chat_threads.updated_at IS '最后一次对话或修改标题的时间';
 
-COMMENT ON TABLE answer_feedback IS '用户对 AI 回答的评价（点赞/点踩），用于后续评测与调优';
-COMMENT ON COLUMN answer_feedback.id IS '反馈主键';
+COMMENT ON TABLE compliance_events IS 'AI 回答合规红线命中留痕：检测到承诺性话术时记录，供运营审计与词表调优';
+COMMENT ON COLUMN compliance_events.id IS '留痕主键';
+COMMENT ON COLUMN compliance_events.user_id IS '发起会话的用户';
+COMMENT ON COLUMN compliance_events.thread_id IS '会话主键，对应 LangGraph thread_id';
+COMMENT ON COLUMN compliance_events.message_id IS '命中的 AI 消息 ID（interrupt 流程或解析失败时为空）';
+COMMENT ON COLUMN compliance_events.matched_rules IS '命中的红线规则名列表，如 {承诺收益}';
+COMMENT ON COLUMN compliance_events.answer_snippet IS '命中的回答正文（完整累积文本，用于复核上下文）';
+COMMENT ON COLUMN compliance_events.created_at IS '创建时间';
+
+COMMENT ON TABLE answer_feedback IS '用户对 AI 回答的评价（点赞/点踩），用于后续评测与调优';COMMENT ON COLUMN answer_feedback.id IS '反馈主键';
 COMMENT ON COLUMN answer_feedback.user_id IS '评价所属用户';
 COMMENT ON COLUMN answer_feedback.thread_id IS '会话主键，对应 LangGraph thread_id';
 COMMENT ON COLUMN answer_feedback.message_id IS '被评价的 AI 消息 ID（LangGraph AIMessage id）';

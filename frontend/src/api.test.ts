@@ -109,8 +109,41 @@ describe('streamChat', () => {
     expect(init.credentials).toBe('include');
   });
 
-  it('done 事件携带 message_id 时透传给 onDone', async () => {
+  it('compliance_warning 事件透传规则列表给 onComplianceWarning', async () => {
     vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse(['event: compliance_warning\ndata: {"rules": ["承诺收益"]}\n\n']),
+      ),
+    );
+
+    const warnings: string[][] = [];
+    await streamChat(
+      't',
+      { message: 'x' },
+      { onMessage: () => {}, onComplianceWarning: (rules) => warnings.push(rules) },
+    );
+
+    expect(warnings).toEqual([['承诺收益']]);
+  });
+
+  it('compliance_warning 事件规则为空时不触发回调', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(sseResponse(['event: compliance_warning\ndata: {"rules": []}\n\n'])),
+    );
+
+    const onComplianceWarning = vi.fn();
+    await streamChat(
+      't',
+      { message: 'x' },
+      { onMessage: () => {}, onComplianceWarning },
+    );
+
+    expect(onComplianceWarning).not.toHaveBeenCalled();
+  });
+
+  it('done 事件携带 message_id 时透传给 onDone', async () => {    vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
         sseResponse([
