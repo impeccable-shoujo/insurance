@@ -33,4 +33,4 @@ def test_login_request_requires_both_fields() -> None:
     with pytest.raises(ValidationError):
         LoginRequest(account="demo")
     with pytest.raises(ValidationError):
-        LoginRequest(password="123456")
+        LoginRequest(password="placeholder-for-validation-test")

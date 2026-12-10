@@ -24,7 +24,7 @@ hm-insurance/
 │   ├── modules/         # user / chat / chat_thread / product / insurance_plan / claim / feedback
 │   ├── migrations/      # Alembic 增量迁移 + autogenerate 的表范围白名单
 │   ├── rag/             # 条款入库 pipeline、父子块检索、页码对齐
-│   ├── scripts/         # RAG 入库、注册号提取与演示账号修复脚本
+│   ├── scripts/         # RAG 入库与注册号提取脚本
 │   ├── data/raw/kb/     # 保险条款 PDF
 │   └── tests/           # pytest：单元 + HTTP 契约 + schema 漂移
 ├── deploy/              # docker-compose 与 Postgres 初始化 SQL
@@ -35,7 +35,6 @@ hm-insurance/
 │   ├── src/compare/     # 产品对比：选择状态（localStorage）与并排对比表
 │   ├── src/print/       # 方案书 / 电子保单的打印视图（浏览器打印为 PDF）
 │   └── src/styles/      # 分域样式：base / chat / application / claim / responsive
-└── 2026-12-05/ …        # 代码评审、改造说明与功能开发文档
 ```
 
 ## 前置条件
@@ -118,14 +117,6 @@ uv run python main.py
 
 服务监听 `http://127.0.0.1:8001`，健康检查 `GET /health`。Windows 上入口已设置 `SelectorEventLoopPolicy`，请用 `python main.py` 而不是直接 `uvicorn main:app`。
 
-如果数据库是本次改造前初始化的，先执行一次演示账号密码修复（幂等）：
-
-```bash
-uv run python scripts/fix_demo_password.py
-```
-
-演示账号：`demo` / `123456`。
-
 ### 第四步：启动前端
 
 ```bash
@@ -207,14 +198,11 @@ CSRF_ALLOWED_ORIGINS=https://你的域名
 
 `nginx-https.conf` 已配置 TLS 1.2/1.3、HTTP 自动跳转 HTTPS、HSTS 与安全响应头（`X-Content-Type-Options` / `X-Frame-Options` / `Referrer-Policy`）。首次上线建议用 SSL Labs 等工具核验配置等级。
 
-## 演示账号
+## 账号
 
-| 账号 | 密码 | 说明 |
-| --- | --- | --- |
-| `demo` | `123456` | 种子用户，也可用邮箱 `demo@example.com` 登录 |
-| 自行注册 | 自定义 | 登录弹窗可切换注册，注册后自动登录 |
+登录弹窗可切换注册，注册后自动登录。生产环境请关闭或替换种子演示用户，不要使用公开口令。
 
-认证采用 JWT + httpOnly Cookie，密码使用 argon2 哈希；后端从 Cookie 解析身份，不再信任客户端传入的用户 ID。安全加固（CSRF、令牌撤销、登录限流）见 `2026-12-05/P0认证改造说明.md`。
+认证采用 JWT + httpOnly Cookie，密码使用 argon2 哈希；后端从 Cookie 解析身份，不再信任客户端传入的用户 ID。安全加固包含 CSRF、令牌撤销与登录限流。
 
 ## 测试
 
@@ -337,8 +325,6 @@ npm run build     # tsc -b && vite build
 ③ **Milvus 容器起不来**：检查 MinIO 健康状态；Bitnami 镜像权限问题使用 `docker-compose.local.yml` 兼容层。
 
 ④ **登录限流误伤**：默认 5 次失败锁定 15 分钟；调试时可临时调小 `LOGIN_MAX_FAILURES` / `LOGIN_LOCKOUT_MINUTES` 并重启后端。
-
-⑤ **P0/P1 改造记录**：`2026-12-05/代码评审与改进建议.md`、`2026-12-05/P0认证改造说明.md`。
 
 ## 已知边界
 

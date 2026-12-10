@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -9,11 +10,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.security import hash_password, verify_password
 from infra.database import AsyncSessionFactory, close_db
 
-DEMO_USERNAME = "demo"
-DEMO_PASSWORD = "123456"
+DEMO_USERNAME = os.getenv("DEMO_USERNAME", "demo")
+
+
+def load_demo_password() -> str:
+    password = os.getenv("DEMO_PASSWORD")
+    if not password:
+        raise RuntimeError("请先设置环境变量 DEMO_PASSWORD，再运行本脚本")
+    return password
 
 
 async def fix_demo_password() -> None:
+    password = load_demo_password()
     async with AsyncSessionFactory() as session:
         result = await session.execute(
             text("SELECT password_hash FROM users WHERE username = :name"),
@@ -25,7 +33,7 @@ async def fix_demo_password() -> None:
             return
 
         current_hash = row[0]
-        if current_hash.startswith("$argon2") and verify_password(DEMO_PASSWORD, current_hash):
+        if current_hash.startswith("$argon2") and verify_password(password, current_hash):
             print("demo 用户密码已是有效 argon2 哈希，无需修改")
             return
 
@@ -34,7 +42,7 @@ async def fix_demo_password() -> None:
                 "UPDATE users SET password_hash = :pwd, updated_at = NOW() "
                 "WHERE username = :name"
             ),
-            {"pwd": hash_password(DEMO_PASSWORD), "name": DEMO_USERNAME},
+            {"pwd": hash_password(password), "name": DEMO_USERNAME},
         )
         await session.commit()
         print("demo 用户密码哈希已更新")

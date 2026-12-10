@@ -120,7 +120,6 @@ export function AuthModal({ open, onCancel, onSuccess }: AuthModalProps) {
           <Button block type="primary" size="large" htmlType="submit" loading={submitting}>
             登录
           </Button>
-          <p className="auth-modal__hint">演示账号：demo / 123456</p>
         </Form>
       ) : (
         <Form<RegisterFormValues>
