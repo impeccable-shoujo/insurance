@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 MAX_MESSAGE_LENGTH = 4000
 DECISION_ACTIONS = ("approve", "reject")
@@ -18,6 +18,13 @@ class ChatRequest(BaseModel):
     thread_id: UUID
     message: str | None = Field(default=None, min_length=1, max_length=MAX_MESSAGE_LENGTH)
     decision: dict[str, Any] | None = None
+
+    @field_validator("message")
+    @classmethod
+    def reject_blank_message(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("message 不能是纯空白字符串")
+        return value
 
     @model_validator(mode="after")
     def validate_single_input(self) -> "ChatRequest":
