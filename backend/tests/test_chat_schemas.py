@@ -40,9 +40,10 @@ def test_rejects_both_message_and_decision() -> None:
         ChatRequest(thread_id=uuid4(), message="你好", decision={"action": "approve"})
 
 
-def test_rejects_blank_message() -> None:
+@pytest.mark.parametrize("message", ["", "   ", "\n", " \t ", "\n\n", " \r\n "])
+def test_rejects_blank_message(message: str) -> None:
     with pytest.raises(ValidationError):
-        ChatRequest(thread_id=uuid4(), message="")
+        ChatRequest(thread_id=uuid4(), message=message)
 
 
 def test_rejects_overlong_message() -> None:
