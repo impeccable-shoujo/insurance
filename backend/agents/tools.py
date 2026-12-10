@@ -1,3 +1,4 @@
+import asyncio
 from decimal import Decimal
 
 from fastapi.encoders import jsonable_encoder
@@ -114,7 +115,10 @@ async def query_product_clause(
     locator = _get_page_locator()
     sources = {}
     for i, chunk in enumerate(chunks, start=1):
-        page_range = locator.locate(chunk.clause_name, chunk.content)
+        # 页码对齐需要解析整份 PDF（首次每个条款一次），同步解析会阻塞事件循环
+        page_range = await asyncio.to_thread(
+            locator.locate, chunk.clause_name, chunk.content
+        )
         source = {
             "clause_name": chunk.clause_name,
             "section_path": chunk.section_path,

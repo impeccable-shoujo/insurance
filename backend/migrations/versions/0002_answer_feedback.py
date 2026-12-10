@@ -6,9 +6,13 @@ Create Date: 2026-12-08
 
 S-1 回答反馈与评测闭环：用户可对每条 AI 回答点赞/点踩并留一句话原因。
 已有库通过 `alembic upgrade head` 应用；空数据卷由 init SQL 直接建表。
+
+这里的所有对象必须与 init SQL 完全一致（列类型、约束名、索引名），
+否则 tests/test_schema_drift.py 的漂移检查会失败。
 """
 from collections.abc import Sequence
 
+import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
@@ -21,31 +25,32 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "answer_feedback",
-        postgresql.Column("id", postgresql.UUID(), primary_key=True),
-        postgresql.Column("user_id", postgresql.BIGINT(), nullable=False),
-        postgresql.Column("thread_id", postgresql.UUID(), nullable=False),
-        postgresql.Column("message_id", postgresql.VARCHAR(64), nullable=False),
-        postgresql.Column("rating", postgresql.VARCHAR(10), nullable=False),
-        postgresql.Column("reason", postgresql.TEXT(), nullable=True),
-        postgresql.Column("message_snippet", postgresql.TEXT(), nullable=True),
-        postgresql.Column(
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("user_id", sa.BigInteger(), nullable=False),
+        sa.Column("thread_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("message_id", sa.String(64), nullable=False),
+        sa.Column("rating", sa.String(10), nullable=False),
+        sa.Column("reason", sa.Text(), nullable=True),
+        sa.Column("message_snippet", sa.Text(), nullable=True),
+        sa.Column(
             "created_at",
-            postgresql.TIMESTAMP(timezone=True),
-            server_default=op.text("CURRENT_TIMESTAMP"),
+            sa.DateTime(timezone=True),
+            server_default=sa.text("CURRENT_TIMESTAMP"),
             nullable=False,
         ),
-        postgresql.CheckConstraint(
-            "rating IN ('up', 'down')", name="chk_answer_feedback_rating"
-        ),
-        postgresql.ForeignKeyConstraint(["user_id"], ["users.id"]),
-        postgresql.UniqueConstraint(
-            "user_id", "thread_id", "message_id", name="uk_answer_feedback_user_thread_message"
+        sa.CheckConstraint("rating IN ('up', 'down')", name="chk_answer_feedback_rating"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
+        sa.UniqueConstraint(
+            "user_id",
+            "thread_id",
+            "message_id",
+            name="uk_answer_feedback_user_thread_message",
         ),
     )
     op.create_index(
         "idx_answer_feedback_user_created",
         "answer_feedback",
-        ["user_id", op.text("created_at DESC")],
+        ["user_id", sa.text("created_at DESC")],
     )
 
 

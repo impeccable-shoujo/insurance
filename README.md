@@ -18,22 +18,24 @@ React + FastAPI 的保险商城与 AI 顾问实战项目。用户可以浏览保
 ```text
 hm-insurance/
 ├── backend/
-│   ├── agents/          # 意图路由、顾问子图、工具与 interrupt 确认
+│   ├── agents/          # 意图路由、顾问子图、工具与 interrupt 确认、合规红线检测
 │   ├── core/            # 配置、安全（JWT/CSRF/限流）、LLM、异常、日志、错误处理
 │   ├── infra/           # 数据库连接、LangGraph checkpointer
-│   ├── modules/         # user / chat / chat_thread / product / insurance_plan / claim
+│   ├── modules/         # user / chat / chat_thread / product / insurance_plan / claim / feedback
 │   ├── migrations/      # Alembic 增量迁移 + autogenerate 的表范围白名单
-│   ├── rag/             # 条款入库 pipeline、父子块检索
-│   ├── scripts/         # RAG 入库与演示账号修复脚本
+│   ├── rag/             # 条款入库 pipeline、父子块检索、页码对齐
+│   ├── scripts/         # RAG 入库、注册号提取与演示账号修复脚本
 │   ├── data/raw/kb/     # 保险条款 PDF
 │   └── tests/           # pytest：单元 + HTTP 契约 + schema 漂移
 ├── deploy/              # docker-compose 与 Postgres 初始化 SQL
 ├── docs/labs/           # day05~day09 教学实验（Notebook，不进运行镜像）
 ├── .github/workflows/   # CI：backend(ruff+pytest) / frontend(lint+test+build) / schema 漂移
 ├── frontend/            # React 前端
-│   ├── src/chat/        # 顾问页组件：会话列表、消息、产品/保单卡片、方案确认、条款抽屉
+│   ├── src/chat/        # 顾问页组件：会话列表、消息、产品/保单卡片、方案确认、条款抽屉、反馈按钮
+│   ├── src/compare/     # 产品对比：选择状态（localStorage）与并排对比表
+│   ├── src/print/       # 方案书 / 电子保单的打印视图（浏览器打印为 PDF）
 │   └── src/styles/      # 分域样式：base / chat / application / claim / responsive
-└── 2026-12-05/ …        # 代码评审与改造说明文档
+└── 2026-12-05/ …        # 代码评审、改造说明与功能开发文档
 ```
 
 ## 前置条件
@@ -218,16 +220,18 @@ CSRF_ALLOWED_ORIGINS=https://你的域名
 
 ```bash
 cd backend
-uv run pytest -q                 # 单元 + HTTP 契约（141 个用例，约 6 秒）
+uv run pytest -q                 # 单元 + HTTP 契约（175 个用例，约 6 秒）
 uv run ruff check .              # 后端 lint
 uv run pytest -q -m integration   # 需要 TEST_DATABASE_URL，见下
 ```
 
-覆盖范围（141 个用例 + 2 个集成用例）：
+覆盖范围（175 个用例 + 2 个集成用例）：
 
 - 认证安全：JWT / CSRF / 登录限流（含 Redis 后端）/ 注册配额 / 对话配额 / argon2 并发闸门
 - **HTTP 契约**：用 `main.create_app()` 装配真实路由与中间件，验证 401 / 403(CSRF) / 404(越权) / 422(输入校验) / 429(配额) 与 `X-Request-ID`
-- 意图路由规则、RAG 检索与入库切换、条款改写事实守卫、ChatService SSE 事件与 interrupt 语义、引用归属、方案归属隔离与投保出单、理赔报案重试、Alembic 迁移链完整性
+- 意图路由规则、RAG 检索与入库切换、章节专项检索、页码对齐、条款改写事实守卫、ChatService SSE 事件与 interrupt 语义、引用归属、方案归属隔离与投保出单、理赔报案重试、回答反馈（一票制/改评/撤销）、合规红线检测、Alembic 迁移链完整性
+
+前端（93 个用例）：`MarkdownMessage` 渲染与引用角标、`additionalInfo` 归一化、`chat/shared` 方案推导、`api` 的 SSE 解析（含 `error` / `done` / `compliance_warning`）、路由与鉴权编排、产品对比选择与对比表、反馈按钮、打印视图。
 
 **schema 漂移检查**（CI 的 integration job 会自动跑）：
 
@@ -273,6 +277,10 @@ npm run build     # tsc -b && vite build
 | GET | `/api/v1/claims` | 当前用户的理赔记录列表 |
 | POST | `/api/v1/claims` | 理赔报案（生成理赔编号，状态 `submitted`） |
 | GET | `/api/v1/claims/{id}` | 理赔详情 |
+| POST | `/api/v1/feedback` | 对某条 AI 回答点赞/点踩（同一回答一票，重复提交视为改评） |
+| DELETE | `/api/v1/feedback` | 撤销评价（幂等） |
+| GET | `/api/v1/feedback/threads/{id}` | 该会话内当前用户的评价，用于刷新后恢复"已评"状态 |
+| GET | `/api/v1/feedback/stats` | 近 N 天赞/踩计数与差评原因（评测脚本消费） |
 
 所有状态变更请求需要 CSRF Token（前端自动携带）；认证接口失败返回统一错误码，限流触发返回 `429 RATE_LIMITED`。
 
@@ -288,7 +296,7 @@ npm run build     # tsc -b && vite build
 
 对话请求体校验：`message`（≤4000 字）与 `decision`（只接受 `{action, reject_reason?}`）**必须且只能提供一个**，否则 `422`——空 JSON 不会再触发一次真实的模型调用。
 
-`/chat` 的 SSE 事件类型：`message`（增量文本）、`additional_info`（条款引用）、`interrupt`（待确认方案）、`error`（模型侧失败，前端会展示提示）、`done`。流内异常不会再「断流即静默」，后端会补发 `error` 事件后正常收尾。
+`/chat` 的 SSE 事件类型：`message`（增量文本）、`additional_info`（条款引用，含 `clause_no` 与 `page_start`/`page_end`）、`interrupt`（待确认方案）、`compliance_warning`（回答命中合规红线，`{"rules": [...]}`）、`error`（模型侧失败，前端会展示提示）、`done`（`{"message_id": "..."}`，interrupt 流程为 `null`；前端用它给回答绑定反馈）。流内异常不会再「断流即静默」，后端会补发 `error` 事件后正常收尾。
 
 理赔接口约定：归属完全从登录 Cookie 推导，所有查询强制带 `user_id` 过滤；报案仅允许对本人 `active` 状态的保单发起（否则 `404 POLICY_NOT_FOUND` / `409 POLICY_NOT_ACTIVE`），理赔编号按日期+序号生成，插入撞号时自动重试（最多 5 次）；访问他人理赔返回 `404 CLAIM_NOT_FOUND`。在对话中询问理赔时，`claim` 工作流节点会查询该用户的真实保单与历史报案并据此回复。
 
@@ -303,6 +311,22 @@ npm run build     # tsc -b && vite build
 ③ **投保即出单**：方案项第一次从 `uninsured` 流转到 `insured` 时，会在同一事务里创建一条 `policies` 记录（保单号 `POL-YYYYMMDD-XXXXXXXX`，状态 `active`，生效时间为当前时刻），因此投保完成后能在理赔页查到这份新保单。重复点击不会重复出单。
 
 `getInsurancePlan` 返回结构为 `{id, plan_name, status, items: [{id, product_id, status, ...}]}`，前端据此刷新方案项徽标。
+
+## 可信度、合规与决策辅助
+
+这一组功能围绕同一个问题：**让 AI 的回答可核验、可评价、不出红线。**
+
+**① 引用定位（S-3）**：条款引用不再只给章节，还会带注册号与页码。页码在**检索时**用父块首/末句与 PDF 逐页文本做子串对齐（`rag/page_locator.py`），而不是入库时打标——LLM 改写会重排内容，入库标记容易失真；对齐对象是原始 PDF，天然免疫改写。对不齐就返回空，宁可缺省不可错标。注册号由 `scripts/extract_clause_no.py` 从条款首页提取、人工核对后写入 `products.clause_no`。
+
+**② 免责专项检索（S-2）**：`query_product_clause` 支持 `section` 参数。问"什么情况不赔/除外责任/等待期"时，工具会传对应章节名，检索侧放大 4 倍召回→按 `section_path` 过滤→过滤为空时退回正文关键词直查，保证"问免责必答免责"。
+
+**③ 回答反馈（S-1）**：每条 AI 回答可点赞/点踩（点踩可填一句话原因）。`(user_id, thread_id, message_id)` 唯一，重复提交视为改评、再次点击为撤销；反馈表冗余存 500 字回答快照，脱离 Checkpointer 也能复盘。`/feedback/stats` 直接给评测脚本消费。
+
+**④ 合规护栏（S-5）**：流式回答结束后做红线词检测（承诺收益 / 保证赔付 / 绝对化用语）。命中即发 `compliance_warning` 事件给前端渲染提示条，并写 `compliance_events` 留痕。**定位是"提示 + 留痕"而不是拦截**——已流出的文本收不回，价值在提示用户与供运营审计调词表。
+
+**⑤ 产品对比（S-4）**：首页可将最多 3 款产品加入对比，`localStorage` 只存 ID，加载时与接口返回求交集（下架自动剔除），并排表按险种/公司/参考保费/适合人群/亮点/说明/条款文件对比。
+
+**⑥ PDF 导出（S-6）**：方案书与电子保单提供打印视图（`src/print/`），用浏览器「打印为 PDF」导出，不引入服务端渲染依赖；保单视图会按状态打水印（如「已过期」「演示件」）。
 
 ## 常见问题
 
@@ -335,3 +359,11 @@ npm run build     # tsc -b && vite build
 ⑧ 跨域部署时 `TRUST_PROXY_HEADERS` 才可置为 `true`，且必须保证后端端口不直接暴露：客户端 IP 取自 `X-Forwarded-For` 的最右一跳（由最后一层代理追加），若前面还有一层未受控代理，取到的会是那一层的地址。
 
 ⑨ 前后端镜像与 TLS 编排已接入 `deploy/docker-compose.yml` 与 `deploy/docker-compose.https.yml`；HTTPS 模板包含 HSTS、严格 CSP 与 `Permissions-Policy`，证书由 `TLS_CERT_DIR` 挂载。若前面还有一层网关，需同步调整 `CSRF_ALLOWED_ORIGINS` 与 `X-Forwarded-Proto`。
+
+⑩ 合规检测是**词表 + 正则**，不做否定语境分析（"没有稳赚不赔的保险"也会命中）；命中只提示不拦截，误报由前端措辞（"可能包含"）与人工抽检兜底。词表需按 `compliance_events` 抽检持续调整。
+
+⑪ 页码对齐依赖 PDF 文本层：扫描件（无文本层）或切块跨页边界时可能对不齐，此时引用只显示章节与注册号，不显示页码。
+
+⑫ PDF 导出是浏览器打印方案（`window.print` + `print.css`），不是服务端生成文件；需要"下载即得 PDF"时应改为服务端渲染。
+
+⑬ `answer_feedback` 与 `compliance_events` 目前只有写入口和用户自助查询，没有运营侧的检索/看板界面——排查差评与红线条目仍需直接用 SQL 查库。
